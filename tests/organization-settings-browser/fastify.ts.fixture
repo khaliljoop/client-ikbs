@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { getApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { buildApp } from "./src/app/app";
+import { getFirebaseFirestore } from "./src/config/firebase";
+import { FirebaseAuthStore } from "./src/modules/auth/infrastructure/auth-store";
+import { StoredIdentities } from "./src/modules/auth/infrastructure/auth-repositories";
+import { StoredAuthorization } from "./src/modules/authorization/infrastructure/authorization-store";
+import type { LocalPermission } from "./src/modules/authorization/domain/policy";
+import { Organization } from "./src/modules/organizations/domain/entities/organization";
+import { OrganizationCode } from "./src/modules/organizations/domain/value-objects/organization-code";
+import { OrganizationId } from "./src/modules/organizations/domain/value-objects/organization-id";
+import { FirebaseOrganizationRepository } from "./src/modules/organizations/infrastructure/repositories/firebase-organization.repository";
+import { OrganizationSettings } from "./src/modules/organization-settings/application/organization-settings";
+import { FirebaseCategoryStore } from "./src/modules/member-categories/infrastructure/category-stores";
+import { firebaseTransaction } from "./src/shared/infrastructure/firebase-transaction";
+
+async function main() {
+  assert.equal(process.env.NODE_ENV, "test");
+  assert.equal(process.env.FIREBASE_PROJECT_ID, "demo-ikbs-l1a");
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:18082");
+  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, "127.0.0.1:19098");
+  assert.ok(!Object.keys(process.env).some((key) => /FIREBASE_(CLIENT_EMAIL|PRIVATE_KEY|AUTH_API_KEY|CONFIG|TOKEN)|GOOGLE_APPLICATION|EMAIL_/i.test(key)));
+  const app = buildApp();
+  const firestore = getFirebaseFirestore();
+  const store = new FirebaseAuthStore(firestore);
+  const identities = new StoredIdentities(store);
+  const grants = new StoredAuthorization(store);
+  const repo = new FirebaseOrganizationRepository();
+  const org = OrganizationId.create(randomUUID());
+  const code = OrganizationCode.create("A4000001");
+  assert.equal(await repo.findByCode(code), null);
+  const now = new Date();
+  await repo.save(Organization.create({ id: org, code, name: "Organisation recette A4a", status: "ACTIVE", createdAt: now, updatedAt: now }));
+  const locked = OrganizationId.create(randomUUID());
+  const lockedCode = OrganizationCode.create("A4000002");
+  await repo.save(Organization.create({ id: locked, code: lockedCode, name: "Organisation recette verrouillée", status: "ACTIVE", createdAt: now, updatedAt: now }));
+  const stores = new FirebaseCategoryStore("ikbs_organization_settings_v1");
+  const classifications = new FirebaseCategoryStore();
+  const settings = new OrganizationSettings(stores, classifications, { now: () => now });
+  await firebaseTransaction(firestore, () => settings.change(locked.toString(), 0, { currencyCode: "XOF", timeZone: "Africa/Dakar" }, null, "MIGRATION"));
+  await firebaseTransaction(firestore, () => settings.acquireFinancialLock(locked.toString(), "fixture-a4a"));
+  await firebaseTransaction(firestore, () => stores.write(locked.toString(), "settings_guards", "calendar", { maxDate: "9999-01-01" }));
+  const adminAuth = getAuth(getApp("ikbs-firestore-test"));
+  const accounts: Record<string, { email: string; password: string }> = {};
+  for (const name of ["admin", "reader", "denied"]) {
+    const id = randomUUID(), email = name + "@example.test", password = randomUUID();
+    await adminAuth.createUser({ uid: id, email, password });
+    await identities.register({ id, subject: id, issuer: "https://securetoken.google.com/demo-ikbs-l1a", email, username: null,
+      memberId: null, epoch: 0, enabled: true, displayName: "Recette " + name });
+    const permissions: LocalPermission[] = ["organization.read"];
+    if (name === "reader") permissions.push("organization.settings.read");
+    await grants.replace(id, { platformRole: null, globalPermissions: [], memberships: [
+      { organizationId: org.toString(), role: name === "admin" ? "ORGANIZATION_ADMIN" : "MEMBER", active: true, permissions },
+      ...(name === "admin" ? [{ organizationId: locked.toString(), role: "ORGANIZATION_ADMIN" as const, active: true, permissions: [] }] : []),
+    ] });
+    accounts[name] = { email, password };
+  }
+  await app.listen({ host: "127.0.0.1", port: 18471 });
+  writeFileSync("fixtures.json", JSON.stringify({ org: org.toString(), locked: locked.toString(), accounts }), { mode: 0o600 });
+}
+void main().catch((error) => { console.error(error); process.exitCode = 1; });

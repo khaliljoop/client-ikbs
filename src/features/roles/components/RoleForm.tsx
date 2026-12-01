@@ -9,6 +9,8 @@ import { createRole, roleErrorMessage, updateRole, type OrganizationRole } from 
 const permissionLabels: Record<string, string> = {
   "organization.read": "Consulter l’organisation",
   "organization.profile.update": "Modifier le profil de l’organisation",
+  "organization.settings.read": "Consulter les paramètres de l’organisation",
+  "organization.settings.manage": "Modifier les paramètres de l’organisation",
   "members.write": "Créer et modifier des fiches membres",
   "members.lifecycle": "Gérer les statuts et consulter les archives",
   "commissions.read": "Consulter les commissions et leurs participants",

@@ -209,7 +209,7 @@ export default function OrganizationSidebar({
         >
           <ul className="space-y-1">
             {menuItems.map(
-            (item) => {
+            (item, index) => {
                 const active =
                 isActive(
                     item.href,
@@ -220,7 +220,7 @@ export default function OrganizationSidebar({
 
                 return (
                 <li key={item.key}>
-                    {item.section && <p className={`px-3 pb-1 pt-4 text-xs font-medium text-ikbs-muted ${collapsed ? "lg:sr-only" : ""}`}>{item.section}</p>}
+                    {item.section && item.section !== menuItems[index - 1]?.section && <p className={`px-3 pb-1 pt-4 text-xs font-medium text-ikbs-muted ${collapsed ? "lg:sr-only" : ""}`}>{item.section}</p>}
                     <Link
                     href={item.href}
                     onClick={

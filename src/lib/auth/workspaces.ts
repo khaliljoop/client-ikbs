@@ -3,6 +3,8 @@ import { safeReturnPath } from "./redirect";
 
 export const globalOrganizationManagement = "organizations.global.manage";
 export const organizationRead = "organization.read";
+export const organizationSettingsRead = "organization.settings.read";
+export const organizationSettingsManage = "organization.settings.manage";
 export const organizationUpdate = "organization.profile.update";
 export const rolesManage = "roles.manage";
 export const rolesAssign = "roles.assign";

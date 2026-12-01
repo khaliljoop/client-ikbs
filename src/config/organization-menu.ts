@@ -1,5 +1,5 @@
-import { Gauge, Layers, ShieldCheck, Users } from "lucide-react";
-import { organizationRead, rolesAssign, rolesManage } from "@/lib/auth/workspaces";
+import { Gauge, Layers, Settings, ShieldCheck, Users } from "lucide-react";
+import { organizationRead, organizationSettingsRead, rolesAssign, rolesManage } from "@/lib/auth/workspaces";
 import { organisationRoutes } from "@/config/routes";
 
 export function getOrganizationMenu(organizationCode: string) {
@@ -12,5 +12,7 @@ export function getOrganizationMenu(organizationCode: string) {
       icon: Layers, permissions: ["commissions.read"] },
     { key: "roles", label: "Rôles et habilitations", href: organisationRoutes.roles(organizationCode),
       icon: ShieldCheck, permissions: [rolesManage, rolesAssign], section: "Administration" },
+    { key: "settings", label: "Paramètres", href: organisationRoutes.settings(organizationCode),
+      icon: Settings, permissions: [organizationSettingsRead], section: "Administration" },
   ];
 }
