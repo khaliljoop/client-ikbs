@@ -12,6 +12,7 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   loading?: boolean;
   danger?: boolean;
+  manageFocus?: boolean;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
@@ -24,6 +25,7 @@ export default function ConfirmModal({
   cancelLabel = "Annuler",
   loading = false,
   danger = false,
+  manageFocus = false,
   onConfirm,
   onClose,
 }: ConfirmModalProps) {
@@ -34,6 +36,7 @@ export default function ConfirmModal({
   return (
     <Modal
       open={open}
+      manageFocus={manageFocus}
       title={title}
       onClose={() => {
         if (!loading) {

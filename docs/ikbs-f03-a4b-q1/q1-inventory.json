@@ -1,0 +1,16 @@
+{
+  "before": 64,
+  "after": 123,
+  "differences": {
+    "ikbs_contributions_v1/assignment_heads": 14,
+    "ikbs_contributions_v1/assignments": 15,
+    "ikbs_contributions_v1/category_usage": 2,
+    "ikbs_login_limits_v2": 4,
+    "ikbs_organization_settings_v1/settings_guards": 1,
+    "ikbs_sessions_v2": 4,
+    "_counters": 1,
+    "ikbs_contributions_v1/assignment_events": 15,
+    "service/members": 12
+  },
+  "refusalsWithoutBusinessWrites": true
+}

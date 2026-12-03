@@ -3,6 +3,15 @@ import { safeReturnPath } from "./redirect";
 
 export const globalOrganizationManagement = "organizations.global.manage";
 export const organizationRead = "organization.read";
+export const memberCategoriesRead = "members.categories.read";
+export const memberCategoriesManage = "members.categories.manage";
+export const memberCategoriesAssign = "members.categories.assign";
+export const memberCategoryAssignmentsRead = "members.categories.assignments.read";
+
+export const contributionConfigurationsRead = "contributions.configurations.read";
+export const contributionConfigurationsManage = "contributions.configurations.manage";
+export const contributionTypesRead = "contributions.types.read";
+export const contributionTypesManage = "contributions.types.manage";
 export const organizationSettingsRead = "organization.settings.read";
 export const organizationSettingsManage = "organization.settings.manage";
 export const organizationUpdate = "organization.profile.update";

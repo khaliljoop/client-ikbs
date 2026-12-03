@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { getApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { buildApp } from "./src/app/app";
+import { getFirebaseFirestore } from "./src/config/firebase";
+import { FirebaseAuthStore } from "./src/modules/auth/infrastructure/auth-store";
+import { StoredIdentities } from "./src/modules/auth/infrastructure/auth-repositories";
+import { StoredAuthorization } from "./src/modules/authorization/infrastructure/authorization-store";
+import type { LocalPermission } from "./src/modules/authorization/domain/policy";
+import { Organization } from "./src/modules/organizations/domain/entities/organization";
+import { OrganizationCode } from "./src/modules/organizations/domain/value-objects/organization-code";
+import { OrganizationId } from "./src/modules/organizations/domain/value-objects/organization-id";
+import { FirebaseOrganizationRepository } from "./src/modules/organizations/infrastructure/repositories/firebase-organization.repository";
+import { MemberCategories } from "./src/modules/member-categories/application/categories";
+import { OrganizationSettings } from "./src/modules/organization-settings/application/organization-settings";
+import { FirebaseMemberRepository } from "./src/modules/members/infrastructure/repositories/firebase-member.repository";
+import { Member } from "./src/modules/members/domain/entities/member";
+import { MemberId } from "./src/modules/members/domain/value-objects/member-id";
+import { MemberCode } from "./src/modules/members/domain/value-objects/member-code";
+import { MemberUsername } from "./src/modules/members/domain/value-objects/member-username";
+import { FirebaseCategoryStore } from "./src/modules/member-categories/infrastructure/category-stores";
+import { firebaseTransaction } from "./src/shared/infrastructure/firebase-transaction";
+
+async function main() {
+  assert.equal(process.env.NODE_ENV, "test");
+  assert.equal(process.env.FIREBASE_PROJECT_ID, "demo-ikbs-l1a");
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:18082");
+  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, "127.0.0.1:19098");
+  assert.ok(!Object.keys(process.env).some((key) => /FIREBASE_(CLIENT_EMAIL|PRIVATE_KEY|AUTH_API_KEY|CONFIG|TOKEN)|GOOGLE_APPLICATION|EMAIL_/i.test(key)));
+  const app = buildApp();
+  const firestore = getFirebaseFirestore();
+  const store = new FirebaseAuthStore(firestore);
+  const identities = new StoredIdentities(store);
+  const grants = new StoredAuthorization(store);
+  const repo = new FirebaseOrganizationRepository();
+  const org = OrganizationId.create(randomUUID());
+  const code = OrganizationCode.create("A4200001");
+  assert.equal(await repo.findByCode(code), null);
+  const now = new Date();
+  await repo.save(Organization.create({ id: org, code, name: "Organisation Catégories", status: "ACTIVE", createdAt: now, updatedAt: now }));
+  const locked = OrganizationId.create(randomUUID());
+  const lockedCode = OrganizationCode.create("A4200002");
+  await repo.save(Organization.create({ id: locked, code: lockedCode, name: "Organisation secondaire", status: "ACTIVE", createdAt: now, updatedAt: now }));
+  const unconfigured = OrganizationId.create(randomUUID());
+  await repo.save(Organization.create({ id: unconfigured, code: OrganizationCode.create("A4200003"),
+    name: "Organisation sans fuseau", status: "ACTIVE", createdAt: now, updatedAt: now }));
+  const classifications = new FirebaseCategoryStore();
+  const settings = new OrganizationSettings(new FirebaseCategoryStore("ikbs_organization_settings_v1"), classifications, { now: () => now });
+  await firebaseTransaction(firestore, () => settings.change(org.toString(), 0, { timeZone: "Africa/Dakar" }, null, "MIGRATION"));
+  const repository = (id: OrganizationId) => new FirebaseMemberRepository(id);
+  const categories = new MemberCategories(classifications, settings, { now: () => now }, repository);
+  await firebaseTransaction(firestore, () => categories.create(locked.toString(), { name: "Catégorie exclusive secondaire", description: null }));
+  const q1 = existsSync("q1.mjs");
+  const past = new Date(now.getTime() - 3 * 86_400_000);
+  const members: Record<string, string> = {};
+  for (const [index, label, scope] of [[1, "actif", org], [2, "inactif", org], [3, "suspendu", org], [4, "archive", org], [6, "autre", org], [5, "sansfuseau", unconfigured]] as const) {
+    const id = MemberId.create(randomUUID());
+    const member = Member.create({ id, code: MemberCode.create("MBR-2026-" + String(q1 ? 900_000 + index : index).padStart(6, "0")),
+      firstName: "Membre", lastName: label, username: MemberUsername.create("recette." + label),
+      email: label + "@example.test", createdAt: q1 ? past : now });
+    if (label === "inactif") member.deactivate();
+    if (label === "suspendu" && !q1) member.suspend();
+
+    await repository(scope).save(label === "archive" ? member.withStatus("ARCHIVED", now) : member);
+    members[label] = id.getValue();
+  }
+  let extra;
+  if (q1) {
+    const seedCategory = (scope: OrganizationId, name: string) =>
+      firebaseTransaction(firestore, () => categories.create(scope.toString(), { name, description: null }));
+    const former = await seedCategory(org, "Catégorie antérieure");
+    const next = await seedCategory(org, "Catégorie de remplacement");
+    const legacy = await seedCategory(unconfigured, "Catégorie héritée");
+    const legacyNext = await seedCategory(unconfigured, "Alternative héritée");
+    const historical = new MemberCategories(classifications, settings, { now: () => past }, repository);
+    const legacyCalendar = {
+      resolveTimeZone: async (scope: string) => { assert.equal(scope, unconfigured.toString()); return "Africa/Dakar"; },
+      prepareDate: settings.prepareDate.bind(settings),
+    };
+    const historicalLegacy = new MemberCategories(classifications, legacyCalendar, { now: () => past }, repository);
+    await firebaseTransaction(firestore, () => historical.change(org.toString(), members.actif, 0, former.id, "fixture-q1"));
+    await firebaseTransaction(firestore, () => historical.change(org.toString(), members.suspendu, 0, former.id, "fixture-q1"));
+    await firebaseTransaction(firestore, () => historicalLegacy.change(unconfigured.toString(), members.sansfuseau, 0, legacy.id, "fixture-q1"));
+    const suspended = await repository(org).findById(MemberId.create(members.suspendu));
+    assert.ok(suspended);
+    suspended.suspend();
+    await repository(org).updateStatus(suspended);
+    assert.equal(await settings.resolveTimeZone(unconfigured.toString()), null);
+    extra = { former, next, legacy, legacyNext };
+  }
+  const adminAuth = getAuth(getApp("ikbs-firestore-test"));
+  const accounts: Record<string, { email: string; password: string }> = {};
+  for (const name of ["admin", "reader", "catalogue", "assigner", "history", "denied"]) {
+    const id = randomUUID(), email = name + "@example.test", password = randomUUID();
+    await adminAuth.createUser({ uid: id, email, password });
+    await identities.register({ id, subject: id, issuer: "https://securetoken.google.com/demo-ikbs-l1a", email, username: null,
+      memberId: null, epoch: 0, enabled: true, displayName: "Recette " + name });
+    const permissions: LocalPermission[] = ["organization.read"];
+    if (["reader", "catalogue", "assigner"].includes(name)) permissions.push("members.categories.read");
+    if (name === "catalogue") permissions.push("members.categories.manage");
+    if (name === "assigner") permissions.push("members.categories.assign");
+    if (["reader", "history", "assigner"].includes(name)) permissions.push("members.categories.assignments.read");
+    if (name === "admin") permissions.push("members.lifecycle");
+    await grants.replace(id, { platformRole: null, globalPermissions: [], memberships: [
+      { organizationId: org.toString(), role: name === "admin" ? "ORGANIZATION_ADMIN" : "MEMBER", active: true, permissions },
+      ...(q1 && name === "assigner" ? [{ organizationId: unconfigured.toString(), role: "MEMBER" as const, active: true, permissions }] : []),
+      ...(name === "admin" ? [locked, unconfigured].map(scope => ({
+        organizationId: scope.toString(), role: "ORGANIZATION_ADMIN" as const, active: true, permissions: [],
+      })) : []),
+    ] });
+    accounts[name] = { email, password };
+  }
+  await app.listen({ host: "127.0.0.1", port: 18471 });
+  writeFileSync("fixtures.json", JSON.stringify({ org: org.toString(), locked: locked.toString(), unconfigured: unconfigured.toString(), members, accounts, extra }), { mode: 0o600 });
+}
+void main().catch((error) => { console.error(error); process.exitCode = 1; });

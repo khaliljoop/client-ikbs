@@ -11,7 +11,9 @@ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import DataTable from "@/components/ui/table/DataTable";
 import { organisationRoutes } from "@/config/routes";
 import { getMember, listMembers, memberErrorMessage, type DirectoryMember, type MemberDetail as MemberRecord } from "@/lib/api/members";
-import { findWorkspace, rolesAssign } from "@/lib/auth/workspaces";
+import { findWorkspace, memberCategoriesAssign, memberCategoriesRead, memberCategoryAssignmentsRead, organizationSettingsRead, rolesAssign } from "@/lib/auth/workspaces";
+
+import MemberCategoryAssignmentPanel from "@/features/member-categories/MemberCategoryAssignmentPanel";
 
 const statusLabels = { ACTIVE: "Actif", INACTIVE: "Inactif", SUSPENDED: "Suspendu", ARCHIVED: "Archivé" };
 
@@ -116,7 +118,8 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
   </section>;
 }
 
-function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite }: {
+function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, categoryAccess }: {
+  categoryAccess?: { canAssign: boolean; settingsHref?: string };
   canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
 }) {
   const [editing, setEditing] = useState(false);
@@ -186,6 +189,8 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
             </div>)}
           </dl>
         </section>}
+        {categoryAccess && <MemberCategoryAssignmentPanel org={organizationId} member={result}
+          canAssign={categoryAccess.canAssign} settingsHref={categoryAccess.settingsHref} />}
       </>}
   </section>;
 }
@@ -198,8 +203,12 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
   const key = profile.user.id + ":" + workspace.id;
   const canWrite = workspace.permissions.includes("members.write");
   const canManageStatus = workspace.permissions.includes("members.lifecycle");
+  const canReadAssignments = workspace.permissions.includes(memberCategoryAssignmentsRead);
+  const canAssign = canReadAssignments && workspace.permissions.includes(memberCategoriesAssign) && workspace.permissions.includes(memberCategoriesRead);
+  const settingsHref = workspace.permissions.includes(organizationSettingsRead) ? organisationRoutes.settings(workspace.code) : undefined;
   return memberId
-    ? <MemberDetail key={key + ":" + memberId + ":" + canWrite + ":" + canManageStatus} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
+    ? <MemberDetail key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
+      categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
       canInvite={canWrite && workspace.permissions.includes(rolesAssign)} />
     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}
       canManageStatus={canManageStatus} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 interface ModalProps {
@@ -11,6 +11,7 @@ interface ModalProps {
   size?: "sm" | "md" | "lg" | "xl";
   closeOnOverlayClick?: boolean;
   showCloseButton?: boolean;
+  manageFocus?: boolean;
 }
 
 const sizeClasses = {
@@ -28,8 +29,16 @@ export default function Modal({
   size = "md",
   closeOnOverlayClick = false,
   showCloseButton = true,
+  manageFocus = false,
 }: ModalProps) {
   const titleId = useId();
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !manageFocus) return;
+    const previous = document.activeElement;
+    dialog.current?.focus();
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, [open, manageFocus]);
   if (!open) {
     return null;
   }
@@ -51,6 +60,27 @@ export default function Modal({
         justify-center
         p-4
       "
+      ref={dialog}
+      tabIndex={manageFocus ? -1 : undefined}
+      onKeyDown={manageFocus ? (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+        if (event.key !== "Tab") return;
+        const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
+          "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex='0']",
+        )].filter((control) => control.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if (!first || !last) { event.preventDefault(); return; }
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      } : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}

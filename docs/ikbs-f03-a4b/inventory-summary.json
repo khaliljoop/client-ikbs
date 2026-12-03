@@ -1,0 +1,15 @@
+{
+  "before": 42,
+  "after": 82,
+  "changed": {
+    "garde calendrier": 1,
+    "fiche membre": 1,
+    "assignment_events": 8,
+    "assignment_heads": 1,
+    "assignments": 5,
+    "categories": 11,
+    "category_codes": 11,
+    "category_usage": 3,
+    "metadata": 1
+  }
+}

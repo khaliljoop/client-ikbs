@@ -11,6 +11,15 @@ const permissionLabels: Record<string, string> = {
   "organization.profile.update": "Modifier le profil de l’organisation",
   "organization.settings.read": "Consulter les paramètres de l’organisation",
   "organization.settings.manage": "Modifier les paramètres de l’organisation",
+  "contributions.configurations.read": "Consulter les configurations des cotisations",
+  "contributions.configurations.manage": "Gérer les brouillons de cotisations",
+  "contributions.types.read": "Consulter les types de cotisations",
+  "contributions.types.manage": "Gérer les types de cotisations",
+  "members.categories.read": "Consulter les catégories des membres",
+  "members.categories.manage": "Gérer les catégories des membres",
+  "members.categories.assign": "Affecter les catégories aux membres",
+  "members.categories.assignments.read": "Consulter les affectations et leur historique",
+
   "members.write": "Créer et modifier des fiches membres",
   "members.lifecycle": "Gérer les statuts et consulter les archives",
   "commissions.read": "Consulter les commissions et leurs participants",
@@ -27,6 +36,7 @@ const modules = [
   { name: "Organisation", prefix: "organization." },
   { name: "Membres", prefix: "members." },
   { name: "Commissions", prefix: "commissions." },
+  { name: "Cotisations", prefix: "contributions." },
 ];
 
 export default function RoleForm({ organizationId, role, delegable, onClose, onSaved }: {

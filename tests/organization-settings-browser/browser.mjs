@@ -13,9 +13,9 @@ const origin = "http://localhost:18472";
 const base = "/api/v1/organizations/" + org + "/settings";
 const route = "/espace/A4000001/parametres";
 const chrome = spawn(process.env.IKBS_TEST_CHROME, [
-  "--headless=new", "--disable-gpu", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+  "--headless=new", "--disable-gpu", "--use-mock-keychain", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
   "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
-  "--disable-component-update", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", origin + "/login",
+  "--disable-component-update", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", "about:blank",
 ], { stdio: "ignore" });
 function firestoreFixture(operation, identifier) {
   execFileSync("/usr/bin/sandbox-exec", ["-f", "loopback.sb", process.execPath, "firestore-fixture.mjs", operation, identifier], {
@@ -28,7 +28,9 @@ const exited = once(chrome, "exit");
 const watchdog = setTimeout(() => { chrome.kill(); }, 110_000).unref();
 try {
   const port = await waitUntil(() => readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0], "Démarrage Chrome");
-  const target = (await fetch("http://127.0.0.1:" + port + "/json/list").then((result) => result.json())).find(({ type }) => type === "page");
+  const opened = await fetch("http://127.0.0.1:" + port + "/json/new?" + encodeURIComponent(origin + "/login"), { method: "PUT" });
+  assert.ok(opened.ok, "Ouverture de l’onglet de recette impossible");
+  const target = await opened.json();
   assert.ok(target, "Onglet de recette absent");
   cdp = await connectDebugger(target.webSocketDebuggerUrl);
   await cdp.send("Page.enable");

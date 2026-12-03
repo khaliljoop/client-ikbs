@@ -2,6 +2,7 @@
 set -euo pipefail
 script=$(cd "$(dirname "$0")" && pwd)
 frontend=$(cd "$script/../.." && pwd)
+scenario="${IKBS_BROWSER_SCENARIO_DIR:-$script}"
 backend="${IKBS_TEST_BACKEND:-/Users/senrm/Documents/mesprojets/backend/API_IKBS}"
 chrome="${IKBS_TEST_CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 mode="${1:---chrome}"
@@ -19,8 +20,10 @@ ln -s "$backend/node_modules" "$work/node_modules"
 cp -R "$frontend/src" "$frontend/public" "$work/web/"
 cp "$frontend/package.json" "$frontend/tsconfig.json" "$frontend/next.config.ts" "$frontend/postcss.config.mjs" "$work/web/"
 ln -s "$frontend/node_modules" "$work/web/node_modules"
-cp "$script"/{helpers.mjs,browser.mjs,firestore-fixture.mjs,loopback.sb} "$work/"
-cp "$script/fastify.ts.fixture" "$work/fastify.ts"
+cp "$script"/{helpers.mjs,loopback.sb} "$work/"
+cp "$scenario"/{browser.mjs,firestore-fixture.mjs} "$work/"
+cp "$scenario/fastify.ts.fixture" "$work/fastify.ts"
+if [[ "${IKBS_BROWSER_Q1:-0}" == 1 ]]; then cp "$scenario/q1.mjs" "$work/"; fi
 cd "$work"
 pids=()
 cleanup() {

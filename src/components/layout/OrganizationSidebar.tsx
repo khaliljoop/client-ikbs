@@ -48,31 +48,10 @@ export default function OrganizationSidebar({
   const permissions = findWorkspace(profile, organizationCode)?.permissions ?? [];
   const menuItems = getOrganizationMenu(organizationCode).filter((item) => hasWorkspacePermission(permissions, item.permissions));
 
-  const isActive = (
-  href: string,
-) => {
-  /*
-   * Dashboard :
-   * uniquement correspondance exacte.
-   */
-  if (href === dashboardPath) {
-    return pathname === href;
-  }
-
-  /*
-   * Autres menus :
-   * actif également sur les sous-routes.
-   *
-   * Exemple :
-   * /espace/B1304049/membres/123
-   */
-  return (
-    pathname === href ||
-    pathname.startsWith(
-      `${href}/`,
-    )
-  );
-};
+  const activeHref = menuItems
+    .map(({ href }) => href)
+    .filter(href => pathname === href || (href !== dashboardPath && pathname.startsWith(href + "/")))
+    .reduce<string | undefined>((active, href) => !active || href.length > active.length ? href : active, undefined);
 
   return (
     <>
@@ -210,10 +189,7 @@ export default function OrganizationSidebar({
           <ul className="space-y-1">
             {menuItems.map(
             (item, index) => {
-                const active =
-                isActive(
-                    item.href,
-                );
+                const active = item.href === activeHref;
 
                 const Icon =
                 item.icon;

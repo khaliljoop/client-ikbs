@@ -1,0 +1,13 @@
+{
+  "before": 51,
+  "after": 104,
+  "deliberateSettingsExcluded": 2,
+  "differences": {
+    "ikbs_login_limits_v2": 3,
+    "ikbs_sessions_v2": 3,
+    "ikbs_contributions_v1/configuration_codes": 15,
+    "ikbs_contributions_v1/configuration_revisions": 15,
+    "ikbs_contributions_v1/configurations": 15,
+    "ikbs_contributions_v1/metadata": 3
+  }
+}

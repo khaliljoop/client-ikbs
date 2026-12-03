@@ -23,11 +23,15 @@ export const organisationRoutes = {
   ) =>
     `/espace/${organizationCode}/membres`,
 
+  memberCategories: (organizationCode: string) => `/espace/${organizationCode}/membres/categories`,
+
   contributions: (
     organizationCode: string,
   ) =>
     `/espace/${organizationCode}/cotisations`,
 
+  contributionConfigurations: (code: string) => `/espace/${code}/cotisations/configurations`,
+  contributionTypes: (organizationCode: string) => `/espace/${organizationCode}/cotisations/types`,
   events: (
     organizationCode: string,
   ) =>
