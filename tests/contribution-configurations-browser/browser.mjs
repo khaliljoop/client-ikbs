@@ -110,7 +110,7 @@ try {
   const save = () => click("Enregistrer le brouillon");
   const pricing = () => click("3. Tarification");
   const schedule = () => click("2. Périodicité et calendrier");
-  const verify = () => click("4. Vérification");
+  const verify = () => click("5. Vérification");
   const nameAndType = async (code, reference, name) => {
     await visit(screen(code) + "/nouvelle");
     await click("Choisir un type");
@@ -328,7 +328,6 @@ try {
   await api("GET", controlsPath + "/calendar" + dailyWindow + "&continuation=" + encodeURIComponent(annual.nextContinuation), undefined, 400);
   await visit(route + "/" + controls.id);
   await pricing();
-  await click("Vérifier la catégorie");
   await wait(category(members[2]) + " (archivé)");
   await verify();
   await click("Vérifier les règles");
@@ -355,7 +354,7 @@ try {
   const logout = await fetch(origin + "/api/v1/auth/logout", { method: "POST", redirect: "error",
     headers: { Cookie: session.name + "=" + session.value, Origin: origin, "X-IKBS-Request": "1" } });
   assert.equal(logout.status, 204);
-  await click("4. Vérification");
+  await click("5. Vérification");
   await click("Vérifier les règles");
   await wait("Session révoquée", () => evaluate("location.pathname==='/login'"));
   assert.equal(await evaluate("document.body.innerText.includes('Mensuelle locale révisée')"), false);

@@ -1,0 +1,244 @@
+{
+  "outcomes": [
+    "ECH01",
+    "LIB01",
+    "LIB02",
+    "LIB03",
+    "LIB11",
+    "ECH02",
+    "ECH08",
+    "ECH12",
+    "ECH03",
+    "ECH09",
+    "ECH06",
+    "ECH05",
+    "ECH07",
+    "ECH04",
+    "ECH15",
+    "ECH13",
+    "ECH11",
+    "ECH14",
+    "ECH10",
+    "LIB12",
+    "LIB10",
+    "LIB04",
+    "LIB05",
+    "LIB06",
+    "LIB07",
+    "LIB08 (404 catalogue injecté)",
+    "LIB09"
+  ],
+  "trace": [
+    {
+      "point": "DTO PUT draft",
+      "rule": {
+        "kind": "PERIOD_END"
+      },
+      "version": 1,
+      "draftVersion": 1
+    },
+    {
+      "point": "Réponse Fastify au PUT draft",
+      "rule": {
+        "kind": "PERIOD_END"
+      },
+      "version": 2,
+      "draftVersion": 2
+    },
+    {
+      "point": "DTO PUT draft",
+      "rule": null,
+      "version": 1,
+      "draftVersion": 1
+    },
+    {
+      "point": "Réponse Fastify au PUT draft",
+      "rule": null,
+      "version": 2,
+      "draftVersion": 2
+    },
+    {
+      "point": "Brouillon incomplet relu après PUT ciblage",
+      "rule": null,
+      "version": 3,
+      "draftVersion": 3
+    },
+    {
+      "point": "GET validation incomplet",
+      "errors": [
+        {
+          "code": "DEADLINE_RULE_REQUIRED",
+          "path": "paymentDeadlineRule"
+        }
+      ],
+      "configurationVersion": 3,
+      "draftVersion": 3
+    },
+    {
+      "point": "Réponse HTTP publication",
+      "status": 409
+    },
+    {
+      "point": "Brouillon pré-ciblage complet relu après ciblage",
+      "rule": {
+        "kind": "PERIOD_END"
+      },
+      "version": 3,
+      "draftVersion": 3
+    },
+    {
+      "point": "Champ DOM de l’étape calendrier",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      }
+    },
+    {
+      "point": "DTO PUT draft",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 3,
+      "draftVersion": 3
+    },
+    {
+      "point": "Réponse Fastify au PUT draft",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 4,
+      "draftVersion": 4
+    },
+    {
+      "point": "GET après correction depuis le formulaire",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 4,
+      "draftVersion": 4
+    },
+    {
+      "point": "DTO PUT draft",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 4,
+      "draftVersion": 4
+    },
+    {
+      "point": "Réponse Fastify au PUT draft",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 5,
+      "draftVersion": 5
+    },
+    {
+      "point": "GET après modification tarifaire",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 5,
+      "draftVersion": 5
+    },
+    {
+      "point": "GET après le PUT ciblage de l’interface",
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 12
+      },
+      "version": 6,
+      "draftVersion": 6
+    },
+    {
+      "point": "DTO PUT draft",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 6,
+      "draftVersion": 6
+    },
+    {
+      "point": "Réponse Fastify au PUT draft",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 7,
+      "draftVersion": 7
+    },
+    {
+      "point": "GET après jour calendaire",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 7,
+      "draftVersion": 7
+    },
+    {
+      "point": "DTO PUT draft",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 1,
+      "draftVersion": 1
+    },
+    {
+      "point": "Réponse Fastify au PUT draft",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 2,
+      "draftVersion": 2
+    },
+    {
+      "point": "Réponse HTTP publication",
+      "status": 409
+    },
+    {
+      "point": "GET de la version validée avant publication",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 8,
+      "draftVersion": 8
+    },
+    {
+      "point": "Réponse HTTP publication",
+      "status": 409
+    },
+    {
+      "point": "GET après relecture sur conflit",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 9,
+      "draftVersion": 9
+    },
+    {
+      "point": "Réponse HTTP publication",
+      "status": 201
+    },
+    {
+      "point": "Nouvelle révision relue",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 15
+      },
+      "version": 11,
+      "draftVersion": 1
+    }
+  ]
+}

@@ -5,12 +5,13 @@ import Button from "@/components/ui/Button";
 import DataTable from "@/components/ui/table/DataTable";
 import { readCalendar, validateConfiguration } from "@/lib/api/contribution-configurations";
 import type { CalendarOccurrence, Configuration, ConfigurationValidation } from "@/types/contribution-configurations";
+import { draftIssues } from "./publication-policy";
 import { configurationError, fieldClass, issueMessage, maxCivil, minCivil } from "./presentation";
 
 const clamps: Record<string, string> = { LAST_DAY_OF_MONTH: "Dernier jour du mois", EFFECTIVE_START: "Début effectif" };
 type CalendarResult = { from: string; to: string; items: CalendarOccurrence[]; next: string | null };
 
-export default function ConfigurationChecks({ org, record, dirty }: { org: string; record: Configuration; dirty: boolean }) {
+export default function ConfigurationChecks({ org, record, dirty, onVerified, onDeadlineIssue }: { org: string; record: Configuration; dirty: boolean; onVerified?: (validation: ConfigurationValidation | undefined) => void; onDeadlineIssue?: () => void }) {
   const [validation, setValidation] = useState<ConfigurationValidation>();
   const [validationError, setValidationError] = useState("");
   const [calendarError, setCalendarError] = useState("");
@@ -28,11 +29,15 @@ export default function ConfigurationChecks({ org, record, dirty }: { org: strin
     const controller = new AbortController();
     request.current = controller;
     setValidation(undefined);
+    onVerified?.(undefined);
     setValidationError("");
     setBusy("validation");
     try {
       const result = await validateConfiguration(org, record.id, controller.signal);
-      if (!controller.signal.aborted) setValidation(result);
+      if (!controller.signal.aborted) {
+        setValidation(result);
+        onVerified?.(result);
+      }
     } catch (error) {
       if (!controller.signal.aborted) setValidationError(configurationError(error));
     } finally {
@@ -63,6 +68,7 @@ export default function ConfigurationChecks({ org, record, dirty }: { org: strin
     }
   }
 
+  const ruleErrors = validation && draftIssues(record, validation);
   return <div className="space-y-6">
     {dirty && <p role="status" className="rounded-lg border border-ikbs-border p-3">
       Les modifications locales ne sont pas enregistrées. Les contrôles portent sur les données enregistrées.</p>}
@@ -71,12 +77,17 @@ export default function ConfigurationChecks({ org, record, dirty }: { org: strin
       <Button type="button" variant="outline" disabled={!!busy} onClick={() => void verify()}>{busy === "validation" ? "Vérification…" : "Vérifier les règles"}</Button>
       {validationError && <p role="alert">{validationError}</p>}
       {validation && <div className="space-y-2" role="status">
-        <p className="font-semibold">{validation.valid ? "Règles vérifiées avec succès." : "Des règles doivent être complétées ou corrigées."}</p>
+        <p className="font-semibold">{ruleErrors?.length === 0 ? "Règles vérifiées avec succès." : "Des règles doivent être complétées ou corrigées."}</p>
         <p className="text-sm text-ikbs-muted">Versions évaluées : configuration {validation.configurationVersion}, brouillon {validation.draftVersion}.
           {stale && " Une version différente est affichée dans ce formulaire."} Ce résultat porte sur les règles du brouillon.</p>
-        {([["Erreurs", validation.errors], ["Avertissements", validation.warnings]] as const).map(([label, issues]) => issues.length > 0 &&
+        {([["Erreurs", ruleErrors ?? []], ["Avertissements", validation.warnings]] as const).map(([label, issues]) => issues.length > 0 &&
           <div key={label}><h3 className="font-medium">{label}</h3><ul className="ml-5 list-disc">
-            {issues.map(issue => <li key={issue.code + issue.path}>{issueMessage(issue.code)} <span className="break-all text-sm text-ikbs-muted">({issue.path})</span></li>)}
+            {issues.map(issue => <li key={issue.code + issue.path} className="space-y-1">
+              <p>{issueMessage(issue.code)}</p>
+              {issue.path === "paymentDeadlineRule" && onDeadlineIssue && <Button type="button" variant="outline" onClick={onDeadlineIssue}>Compléter la règle d’échéance</Button>}
+              <details className="text-xs text-ikbs-muted"><summary>Détail technique</summary>
+                <code className="break-all">{issue.code} ({issue.path})</code></details>
+            </li>)}
           </ul></div>)}
       </div>}
     </section>

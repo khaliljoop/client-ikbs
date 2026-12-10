@@ -3,23 +3,29 @@
 import { useCallback, useState } from "react";
 import Button from "@/components/ui/Button";
 import { listContributionTypes } from "@/lib/api/contribution-types";
+import { listCommissions } from "@/lib/api/commissions";
+import { listMembers } from "@/lib/api/members";
 import { listMemberCategories } from "@/lib/api/member-categories";
 import { fieldClass } from "./presentation";
 import { ReadError, usePrivateRead } from "./PrivateRead";
 
-export interface Reference { id: string; name: string; code: string; status: "ACTIVE" | "ARCHIVED" }
-export const referenceLabel = (reference: Reference) => reference.code + " · " + reference.name +
-  (reference.status === "ARCHIVED" ? " (archivé)" : "");
+import { referenceLabel, type Reference, type ReferenceKind } from "./reference-label";
+export { referenceLabel, type Reference } from "./reference-label";
 
-export default function ReferencePicker({ org, kind, activeOnly, onSelect, unavailable }: {
-  org: string; kind: "type" | "category"; activeOnly: boolean;
-  onSelect: (reference: Reference) => void; unavailable?: Set<string>;
+export default function ReferencePicker({ org, kind, activeOnly, onSelect, unavailable, full }: {
+  org: string; kind: ReferenceKind; activeOnly: boolean;
+  onSelect: (reference: Reference) => void; unavailable?: Set<string>; full?: boolean;
 }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState({ page: 1, search: "" });
-  const read = useCallback((signal: AbortSignal) => {
+  const read = useCallback(async (signal: AbortSignal) => {
     const options = { ...query, limit: 10, status: activeOnly ? "ACTIVE" as const : "" as const };
-    return kind === "type" ? listContributionTypes(org, options, signal) : listMemberCategories(org, options, signal);
+    if (kind === "type") return listContributionTypes(org, options, signal);
+    if (kind === "category") return listMemberCategories(org, options, signal);
+    if (kind === "commission") return listCommissions(org, options, signal);
+    const { items, total } = await listMembers(org, query.page, options.limit, query.search, signal, activeOnly ? "ACTIVE" : undefined);
+    return { items: items.map(({ id, code, firstName, lastName, status }) => ({ id, code, name: firstName + " " + lastName, status })),
+      totalPages: Math.ceil(total / options.limit) };
   }, [org, kind, activeOnly, query]);
   const { current, refresh } = usePrivateRead(read);
   return <div className="space-y-2 rounded-lg border border-ikbs-border p-3">
@@ -28,7 +34,7 @@ export default function ReferencePicker({ org, kind, activeOnly, onSelect, unava
       setQuery({ search: input.trim(), page: 1 });
     }}>
       <label className="grid min-w-0 flex-1 gap-1 text-sm">
-        {kind === "type" ? "Rechercher un type" : "Rechercher une catégorie"}
+        {{ type: "Rechercher un type", category: "Rechercher une catégorie", commission: "Rechercher une commission", member: "Rechercher une fiche membre" }[kind]}
         <input className={fieldClass} type="search" maxLength={100} value={input} onChange={event => setInput(event.target.value)} />
       </label>
       <Button type="submit" variant="outline">Rechercher</Button>
@@ -38,7 +44,7 @@ export default function ReferencePicker({ org, kind, activeOnly, onSelect, unava
     {current?.data && <>
       {current.data.items.length ? <ul className="grid gap-1">
         {current.data.items.map(reference => <li key={reference.id}>
-          <Button type="button" variant="outline" disabled={unavailable?.has(reference.id)} className="max-w-full break-all text-left"
+          <Button type="button" variant="outline" disabled={full || reference.status === "ARCHIVED" && kind === "member" || unavailable?.has(reference.id)} className="max-w-full break-all text-left"
             onClick={() => onSelect(reference)}>{referenceLabel(reference)}</Button>
         </li>)}
       </ul> : <p>Aucun résultat.</p>}

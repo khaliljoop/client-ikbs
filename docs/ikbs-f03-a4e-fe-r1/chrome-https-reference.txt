@@ -1,0 +1,11 @@
+✖ Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout (240053.093291ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 1
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 240152.713667
+✖ Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout (240053.093291ms)
+  'test timed out after 240000ms'

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Button from "@/components/ui/Button";
-import { getMemberCategory } from "@/lib/api/member-categories";
 import type { Pricing } from "@/types/contribution-configurations";
 import { fieldClass, formatMinor, parseMinor, pricingLabels } from "./presentation";
-import ReferencePicker, { referenceLabel, type Reference } from "./ReferencePicker";
+import ReferencePicker from "./ReferencePicker";
+import { BusinessReference, useBusinessReferences } from "./BusinessReferences";
 
 export interface PriceInput {
   mode: Pricing["mode"] | "";
@@ -34,32 +34,12 @@ export function priceFromInput(input: PriceInput, digits?: number): Pricing | nu
   return null;
 }
 
-function RateReference({ org, id, entry, canRead }: { org: string; id: string; entry?: Reference; canRead: boolean }) {
-  const [reference, setReference] = useState(entry);
-  const [check, setCheck] = useState(false);
-  const [failure, setFailure] = useState(false);
-  useEffect(() => {
-    if (!check) return;
-    const controller = new AbortController();
-    void getMemberCategory(org, id, controller.signal).then(
-      result => { if (!controller.signal.aborted) setReference(result); },
-      () => { if (!controller.signal.aborted) setFailure(true); },
-    );
-    return () => controller.abort();
-  }, [org, id, check]);
-  return <div className="min-w-0 break-all text-sm">
-    {reference ? referenceLabel(reference) : "Catégorie · " + id}
-    {!reference && canRead && !check && <button className="ml-2 text-ikbs-primary underline" type="button" onClick={() => setCheck(true)}>Vérifier la catégorie</button>}
-    {failure && <span className="ml-2">Référence non accessible</span>}
-  </div>;
-}
-
 export default function PricingFields({ org, value, onChange, required, disabled, currency, digits, canReadCategories, mismatch, reset, recorded }: {
   org: string; value: PriceInput; onChange: (value: PriceInput) => void; required: boolean | null; disabled: boolean;
   currency?: string | null; digits?: number; canReadCategories: boolean; mismatch: boolean; reset: () => void; recorded: Pricing | null;
 }) {
   const [picking, setPicking] = useState(false);
-  const [references, setReferences] = useState<Record<string, Reference>>({});
+  const references = useBusinessReferences();
   const unavailable = new Set(value.rates.map(rate => rate.categoryId));
   const canEditAmount = !disabled && !mismatch && !!currency && digits !== undefined;
   const showSaved = !canEditAmount && digits === undefined;
@@ -99,7 +79,7 @@ export default function PricingFields({ org, value, onChange, required, disabled
       <p className="text-sm text-ikbs-muted">Un membre sans catégorie ou une catégorie sans tarif n’a aucun montant implicite. Les lignes dont le montant est vide restent locales.</p>
       <ul className="space-y-2">
         {value.rates.map((rate, index) => <li key={rate.categoryId} className="grid gap-2 rounded-lg border border-ikbs-border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-          <RateReference org={org} id={rate.categoryId} canRead={canReadCategories} entry={references[rate.categoryId]} />
+          <BusinessReference kind="category" id={rate.categoryId} allowed={canReadCategories} lazy={index >= 20} />
           {amountField("Montant par occurrence", rate.amount, amount => onChange({ ...value,
             rates: value.rates.map((item, i) => i === index ? { ...item, amount } : item) }), recordedRates.get(rate.categoryId))}
           {!disabled && !mismatch && <Button type="button" variant="outline" onClick={() => onChange({
@@ -113,7 +93,7 @@ export default function PricingFields({ org, value, onChange, required, disabled
       {picking && !disabled && !mismatch && canReadCategories && value.rates.length < 200 && <ReferencePicker org={org} kind="category"
         activeOnly unavailable={unavailable} onSelect={reference => {
           if (unavailable.has(reference.id)) return;
-          setReferences(previous => ({ ...previous, [reference.id]: reference }));
+          references.remember("category", reference);
           onChange({ ...value, rates: [...value.rates, { categoryId: reference.id, amount: "" }] });
           setPicking(false);
         }} />}

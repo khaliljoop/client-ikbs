@@ -1,0 +1,20 @@
+ M src/features/contribution-configurations/ConfigurationChecks.tsx
+ M src/features/contribution-configurations/ConfigurationEditor.tsx
+ M src/features/contribution-configurations/ConfigurationsWorkspace.tsx
+ M src/features/contribution-configurations/PrivateRead.tsx
+ M src/features/contribution-configurations/ReferencePicker.tsx
+ M src/features/contribution-configurations/ScheduleFields.tsx
+ M src/features/contribution-configurations/presentation.ts
+ M src/features/roles/components/RoleForm.tsx
+ M src/lib/api/contribution-configurations.ts
+ M src/types/contribution-configurations.ts
+ M tests/contribution-configurations-browser/browser.mjs
+ M tests/contribution-configurations.test.mjs
+ M tests/organization-settings-browser/run.sh
+?? docs/IKBS-F03-A4e-FE-CIBLAGE-PUBLICATION.md
+?? docs/ikbs-f03-a4e-fe/
+?? src/features/contribution-configurations/PublicationHistory.tsx
+?? src/features/contribution-configurations/TargetingFields.tsx
+?? src/features/contribution-configurations/publication-policy.ts
+?? src/features/contribution-configurations/targeting.ts
+?? tests/contribution-publications-browser/

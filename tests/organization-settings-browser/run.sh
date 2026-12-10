@@ -56,7 +56,7 @@ listeners() {
   /usr/sbin/lsof -a -nP -p "$pid" -iTCP -sTCP:LISTEN | awk 'NR>1 {if ($9 !~ /^127\.0\.0\.1:/) exit 1; seen=1} END {if (!seen) exit 1}'
 }
 for pid in "${pids[@]}"; do listeners "$pid"; done
-"${clean[@]}" NODE_ENV=test FIREBASE_PROJECT_ID=demo-ikbs-l1a FIRESTORE_EMULATOR_HOST=127.0.0.1:18082 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19098 AUTH_BACKEND=FIREBASE ORGANIZATION_REPOSITORY=FIREBASE MEMBERSHIP_REQUEST_REPOSITORY=FIREBASE IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0 AUTH_RATE_LIMIT_KEY="$(openssl rand -hex 32)" APP_PUBLIC_URL=http://127.0.0.1:18472 CORS_ORIGINS=http://127.0.0.1:18472,http://localhost:18472 METADATA_SERVER_DETECTION=none /usr/bin/sandbox-exec -f "$work/loopback.sb" node --import tsx fastify.ts > fastify.log 2>&1 &
+"${clean[@]}" NODE_ENV=test IKBS_BROWSER_MODE="$mode" FIREBASE_PROJECT_ID=demo-ikbs-l1a FIRESTORE_EMULATOR_HOST=127.0.0.1:18082 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19098 AUTH_BACKEND=FIREBASE ORGANIZATION_REPOSITORY=FIREBASE MEMBERSHIP_REQUEST_REPOSITORY=FIREBASE IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0 IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0 AUTH_RATE_LIMIT_KEY="$(openssl rand -hex 32)" APP_PUBLIC_URL=http://127.0.0.1:18472 CORS_ORIGINS=http://127.0.0.1:18472,http://localhost:18472 METADATA_SERVER_DETECTION=none /usr/bin/sandbox-exec -f "$work/loopback.sb" node --import tsx fastify.ts > fastify.log 2>&1 &
 pids+=("$!")
 (cd web && exec "${clean[@]}" IKBS_API_ORIGIN=http://127.0.0.1:18471 NEXT_TELEMETRY_DISABLED=1 /usr/bin/sandbox-exec -f "$work/loopback.sb" node ./node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 18472) > web.log 2>&1 &
 pids+=("$!")

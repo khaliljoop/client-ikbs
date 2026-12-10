@@ -1,0 +1,1 @@
+Mode manuel : HTTP 200, identifiants mode 600 retirés, ports libérés.

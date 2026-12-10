@@ -1,0 +1,35 @@
+ M src/features/contribution-configurations/ConfigurationChecks.tsx
+ M src/features/contribution-configurations/ConfigurationEditor.tsx
+ M src/features/contribution-configurations/ConfigurationsWorkspace.tsx
+ M src/features/contribution-configurations/PrivateRead.tsx
+ M src/features/contribution-configurations/ReferencePicker.tsx
+ M src/features/contribution-configurations/ScheduleFields.tsx
+ M src/features/contribution-configurations/presentation.ts
+ M src/features/roles/components/RoleForm.tsx
+ M src/lib/api/contribution-configurations.ts
+ M src/types/contribution-configurations.ts
+ M tests/contribution-configurations-browser/browser.mjs
+ M tests/contribution-configurations.test.mjs
+ M tests/organization-settings-browser/run.sh
+?? docs/IKBS-F03-A4e-FE-CIBLAGE-PUBLICATION.md
+?? docs/ikbs-f03-a4e-fe/01-ciblage.png
+?? docs/ikbs-f03-a4e-fe/02-publication.png
+?? docs/ikbs-f03-a4e-fe/03-fenetres-mobile.png
+?? docs/ikbs-f03-a4e-fe/04-archive.png
+?? docs/ikbs-f03-a4e-fe/05-avertissement.png
+?? docs/ikbs-f03-a4e-fe/README.md
+?? docs/ikbs-f03-a4e-fe/chrome-a4d.txt
+?? docs/ikbs-f03-a4e-fe/chrome-https-historique.txt
+?? docs/ikbs-f03-a4e-fe/chrome.txt
+?? docs/ikbs-f03-a4e-fe/fichiers.txt
+?? docs/ikbs-f03-a4e-fe/inventory-summary.json
+?? docs/ikbs-f03-a4e-fe/manuel.txt
+?? docs/ikbs-f03-a4e-fe/tests.txt
+?? src/features/contribution-configurations/PublicationHistory.tsx
+?? src/features/contribution-configurations/TargetingFields.tsx
+?? src/features/contribution-configurations/publication-policy.ts
+?? src/features/contribution-configurations/targeting.ts
+?? tests/contribution-publications-browser/browser.mjs
+?? tests/contribution-publications-browser/fastify.ts.fixture
+?? tests/contribution-publications-browser/firestore-fixture.mjs
+?? tests/contribution-publications-browser/run.sh

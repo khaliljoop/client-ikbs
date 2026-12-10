@@ -36,7 +36,7 @@ function Catalogue({ access }: { access: ConfigurationAccess }) {
   return <section className="min-w-0 space-y-4">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Configurations des cotisations</h1>
-        <p className="text-sm text-ikbs-muted">Consultez les règles et le calendrier des brouillons de l’organisation.</p></div>
+        <p className="text-sm text-ikbs-muted">Consultez les brouillons et les cotisations publiées de l’organisation.</p></div>
       {canManage && canReadTypes && <Link className="rounded-lg bg-ikbs-primary px-4 py-2 font-semibold text-white"
         href={href + "/nouvelle"}>Nouvelle configuration</Link>}
     </header>
@@ -101,7 +101,11 @@ export default function ConfigurationsWorkspace({ code, mode, id }: { code: stri
   const settingsHref = workspace.permissions.includes(organizationSettingsRead) ? organisationRoutes.settings(workspace.code) : undefined;
   if (mode === "new" && !canManage) return <WorkspaceUnavailable kind="local" />;
   const access: ConfigurationAccess = { org: workspace.id, href: organisationRoutes.contributionConfigurations(workspace.code),
-    canManage, canReadTypes, canReadCategories, settingsHref };
-  const key = [profile.user.id, profile.session.expiresAt, workspace.id, id, canManage, canReadTypes, canReadCategories, settingsHref].join(":");
+    canManage, canReadTypes, canReadCategories, settingsHref,
+    canReadCommissions: workspace.permissions.includes("commissions.read"),
+    canPreview: workspace.permissions.includes("contributions.configurations.targeting.preview"),
+    canPublish: canManage && workspace.permissions.includes("contributions.configurations.publish"),
+    canLifecycle: canManage && workspace.permissions.includes("contributions.configurations.lifecycle") };
+  const key = [profile.user.id, profile.session.expiresAt, workspace.id, id, workspace.permissions.slice().sort().join(",")].join(":");
   return mode === "list" ? <Catalogue key={key} access={access} /> : <ConfigurationEditor key={key} id={id} access={access} />;
 }

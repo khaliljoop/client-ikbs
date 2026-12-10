@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { getApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { buildApp } from "./src/app/app";
+import { getFirebaseFirestore } from "./src/config/firebase";
+import { FirebaseAuthStore } from "./src/modules/auth/infrastructure/auth-store";
+import { StoredIdentities } from "./src/modules/auth/infrastructure/auth-repositories";
+import { StoredAuthorization } from "./src/modules/authorization/infrastructure/authorization-store";
+import type { LocalPermission } from "./src/modules/authorization/domain/policy";
+import { Organization } from "./src/modules/organizations/domain/entities/organization";
+import { OrganizationCode } from "./src/modules/organizations/domain/value-objects/organization-code";
+import { OrganizationId } from "./src/modules/organizations/domain/value-objects/organization-id";
+import { FirebaseOrganizationRepository } from "./src/modules/organizations/infrastructure/repositories/firebase-organization.repository";
+import { OrganizationSettings } from "./src/modules/organization-settings/application/organization-settings";
+import { MemberCategories } from "./src/modules/member-categories/application/categories";
+import { FirebaseMemberRepository } from "./src/modules/members/infrastructure/repositories/firebase-member.repository";
+import { ContributionTypes } from "./src/modules/contributions/application/contribution-types";
+import { FirebaseCategoryStore } from "./src/modules/member-categories/infrastructure/category-stores";
+import { firebaseTransaction } from "./src/shared/infrastructure/firebase-transaction";
+
+async function main() {
+  assert.equal(process.env.NODE_ENV, "test");
+  assert.equal(process.env.FIREBASE_PROJECT_ID, "demo-ikbs-l1a");
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:18082");
+  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, "127.0.0.1:19098");
+  assert.ok(!Object.keys(process.env).some((key) => /FIREBASE_(CLIENT_EMAIL|PRIVATE_KEY|AUTH_API_KEY|CONFIG|TOKEN)|GOOGLE_APPLICATION|EMAIL_/i.test(key)));
+  assert.equal(process.env.IKBS_DEV_BOOTSTRAP_SUPER_ADMIN, "0");
+  assert.equal(process.env.IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN, "0");
+  const testClock = { now: () => existsSync("clock.txt") ? new Date(readFileSync("clock.txt", "utf8")) : new Date("2027-01-15T12:00:00Z") };
+  const app = buildApp({ categoryClock: testClock });
+  const firestore = getFirebaseFirestore();
+  const store = new FirebaseAuthStore(firestore);
+  const identities = new StoredIdentities(store);
+  const grants = new StoredAuthorization(store);
+  const repo = new FirebaseOrganizationRepository();
+  const now = new Date();
+  const createOrganization = async (raw: string, name: string) => {
+    const id = OrganizationId.create(randomUUID());
+    const code = OrganizationCode.create(raw);
+    assert.equal(await repo.findByCode(code), null);
+    await repo.save(Organization.create({ id, code, name, status: "ACTIVE", createdAt: now, updatedAt: now }));
+    return id.toString();
+  };
+  const org = await createOrganization("A4400001", "Configuration Dakar");
+  const euros = await createOrganization("A4400002", "Configuration Euro");
+  const missing = await createOrganization("A4400003", "Paramètres à compléter");
+  const locked = await createOrganization("A4400004", "Configuration secondaire");
+  const scopes = [org, euros, missing, locked];
+  const classifications = new FirebaseCategoryStore();
+  const clock = { now: () => now };
+  const settings = new OrganizationSettings(new FirebaseCategoryStore("ikbs_organization_settings_v1"), classifications, clock);
+  const types = new ContributionTypes(classifications, clock);
+  const categories = new MemberCategories(classifications, settings, clock, scope => new FirebaseMemberRepository(scope));
+  await firebaseTransaction(firestore, () => settings.change(org, 0, { currencyCode: "XOF", timeZone: "Africa/Dakar" }, null, "MIGRATION"));
+  await firebaseTransaction(firestore, () => settings.change(euros, 0, { currencyCode: "EUR", timeZone: "Europe/Paris" }, null, "MIGRATION"));
+  const references = await Promise.all(scopes.map((scope, index) =>
+    firebaseTransaction(firestore, () => types.create(scope, { name: ["Cotisation locale", "Cotisation euro", "Cotisation sans paramètres", "Cotisation secondaire"][index], description: null }, "synthetic-fixture"))));
+  const former = await firebaseTransaction(firestore, () => types.create(org, { name: "Ancien type", description: null }, "synthetic-fixture"));
+  await firebaseTransaction(firestore, () => types.change(org, former.id, former.version, "ARCHIVED", "synthetic-fixture"));
+  const members = [];
+  for (const name of ["Catégorie solidaire", "Catégorie solidaire", "Catégorie historique"]) {
+    members.push(await firebaseTransaction(firestore, () => categories.create(org, { name, description: null })));
+  }
+  await firebaseTransaction(firestore, () => categories.update(org, members[2].id, members[2].version, "ARCHIVED"));
+  const adminAuth = getAuth(getApp("ikbs-firestore-test"));
+  const accounts: Record<string, { email: string; password: string }> = {};
+  for (const name of ["admin", "reader", "editor", "publisher", "lifecycle", "denied"]) {
+    const id = randomUUID(), email = name + "@example.test", password = randomUUID();
+    await adminAuth.createUser({ uid: id, email, password });
+    await identities.register({ id, subject: id, issuer: "https://securetoken.google.com/demo-ikbs-l1a", email, username: null,
+      memberId: null, epoch: 0, enabled: true, displayName: "Recette " + name });
+    const permissions: LocalPermission[] = ["organization.read"];
+    if (name !== "denied") permissions.push("contributions.configurations.read");
+    if (["editor", "publisher", "lifecycle"].includes(name)) permissions.push("contributions.configurations.manage");
+    if (name === "publisher") permissions.push("contributions.configurations.publish");
+    if (name === "lifecycle") permissions.push("contributions.configurations.lifecycle");
+    await grants.replace(id, { platformRole: null, globalPermissions: [], memberships: [
+      { organizationId: org, role: name === "admin" ? "ORGANIZATION_ADMIN" : "MEMBER", active: true, permissions },
+      ...(name === "admin" ? scopes.slice(1).map(organizationId => ({ organizationId, role: "ORGANIZATION_ADMIN" as const, active: true, permissions: [] })) : []),
+    ] });
+    accounts[name] = { email, password };
+  }
+  await app.listen({ host: "127.0.0.1", port: 18471 });
+  if (process.env.IKBS_BROWSER_MODE === "--manual") {
+    const admin = accounts.admin;
+    const origin = "http://127.0.0.1:18472";
+    const headers = { origin, "x-ikbs-request": "1" };
+    const session = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers,
+      payload: { identifier: admin.email, password: admin.password } });
+    assert.equal(session.statusCode, 200);
+    const sessionCookie = String(session.headers["set-cookie"]).split(";")[0];
+    const base = "/api/v1/organizations/" + org + "/contribution-configurations";
+    const seed = async (name: string, complete: boolean) => {
+      const send = (method: "POST" | "PUT", url: string, payload: object) => app.inject({
+        method, url, payload, headers: { ...headers, cookie: sessionCookie },
+      });
+      const created = await send("POST", base, { name, contributionTypeId: references[0].id, description: null });
+      assert.equal(created.statusCode, 201);
+      const record = created.json<{ id: string; version: number; draft: { draftVersion: number } }>();
+      const path = base + "/" + record.id;
+      const rates = members.slice(0, 2).map((category, index) => ({ categoryId: category.id, amountMinor: 2000 + 1000 * index }));
+      const rules = await send("PUT", path + "/draft", {
+        version: record.version, draftVersion: record.draft.draftVersion, frequency: "MONTHLY", required: true,
+        startDate: complete ? "2027-01-15" : "2028-01-01", endDate: complete ? "2027-12-31" : "2028-12-31",
+        paymentDeadlineRule: complete ? { kind: "PERIOD_END" } : null,
+        pricing: { mode: "BY_CATEGORY", currencyCode: "XOF", rates },
+      });
+      assert.equal(rules.statusCode, 200);
+      const saved = rules.json<typeof record>();
+      const targeting = await send("PUT", path + "/targeting", {
+        version: saved.version, draftVersion: saved.draft.draftVersion,
+        targeting: { mode: "BY_CATEGORY", ids: rates.map(rate => rate.categoryId) },
+      });
+      assert.equal(targeting.statusCode, 200);
+    };
+    await seed("Recette R1 — ciblage et tarifs par catégorie", true);
+    await seed("Recette R1 — échéance à compléter", false);
+    await app.inject({ method: "POST", url: "/api/v1/auth/logout", headers: { ...headers, cookie: sessionCookie } });
+  }
+  writeFileSync("fixtures.json", JSON.stringify({ org, euros, missing, locked, references, members, accounts }), { mode: 0o600 });
+}
+void main().catch((error) => { console.error(error); process.exitCode = 1; });

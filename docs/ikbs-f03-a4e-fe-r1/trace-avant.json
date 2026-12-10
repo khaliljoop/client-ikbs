@@ -1,0 +1,47 @@
+{
+  "outcomes": [
+    "ECH01",
+    "ANO-A4E-01 UUID dans le récapitulatif et ANO-A4E-02 null réellement stocké"
+  ],
+  "trace": [
+    {
+      "point": "DTO PUT draft",
+      "rule": {
+        "kind": "PERIOD_END"
+      },
+      "version": 1,
+      "draftVersion": 1
+    },
+    {
+      "point": "DTO PUT draft",
+      "rule": null,
+      "version": 1,
+      "draftVersion": 1
+    },
+    {
+      "point": "Brouillon incomplet relu après PUT ciblage",
+      "rule": null,
+      "version": 3,
+      "draftVersion": 3
+    },
+    {
+      "point": "GET validation incomplet",
+      "errors": [
+        {
+          "code": "DEADLINE_RULE_REQUIRED",
+          "path": "paymentDeadlineRule"
+        }
+      ],
+      "configurationVersion": 3,
+      "draftVersion": 3
+    },
+    {
+      "point": "Brouillon complet après ciblage et réouverture",
+      "rule": {
+        "kind": "PERIOD_END"
+      },
+      "version": 3,
+      "draftVersion": 3
+    }
+  ]
+}

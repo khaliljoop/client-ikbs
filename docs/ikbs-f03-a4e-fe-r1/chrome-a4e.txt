@@ -1,0 +1,8 @@
+Chrome · quatre ciblages, persistance et aperçu
+Chrome · publication et fenêtre
+Chrome · révision future et conservation de la première
+Chrome · cessation, réconciliation, réactivation et archivage
+Chrome · ponctuelle, avertissement partiel, double confirmation et relance GET seule
+Chrome · isolation d’organisation et session fermée
+Chrome · habilitations et catalogue interdit
+PASS Chrome · publication et cycle de vie

@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const compiled = mkdtempSync(join(tmpdir(), "ikbs-web-configurations-"));
 after(() => rmSync(compiled, { recursive: true, force: true }));
 execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "--target", "ES2022", "--module", "commonjs", "--skipLibCheck",
-  "--rootDir", "src", "--outDir", compiled, "src/features/contribution-configurations/presentation.ts", "src/lib/api/contribution-configurations.ts"]);
+  "--rootDir", "src", "--outDir", compiled, "src/features/contribution-configurations/presentation.ts", "src/lib/api/contribution-configurations.ts", "src/features/contribution-configurations/targeting.ts", "src/features/contribution-configurations/publication-policy.ts"]);
 const { parseMinor, formatMinor, frequencies, deadlineCompatible, monthLimit, draftRules, emptyRules } =
   require(join(compiled, "features/contribution-configurations/presentation.js"));
 const api = require(join(compiled, "lib/api/contribution-configurations.js"));
@@ -84,4 +84,106 @@ test("uses all eight Fastify routes with inclusive civil dates, distinct version
   } finally {
     fetch.mock.restore();
   }
+});
+
+const { selectTarget, targetingModes, targetingComplete } = require(join(compiled, "features/contribution-configurations/targeting.js"));
+const { canOpenRevision, publicationActionFor, rulesVerified } = require(join(compiled, "features/contribution-configurations/publication-policy.js"));
+
+test("targeting accepts four exclusive modes, deduplicates across pages and stops at 100", () => {
+  assert.deepEqual(Object.keys(targetingModes), ["ALL_MEMBERS", "BY_CATEGORY", "BY_COMMISSION", "INDIVIDUAL"]);
+  assert.equal(targetingComplete(null), false);
+  assert.equal(targetingComplete({ mode: "ALL_MEMBERS" }), true);
+  for (const mode of ["BY_CATEGORY", "BY_COMMISSION", "INDIVIDUAL"]) {
+    assert.equal(targetingComplete({ mode, ids: [] }), false);
+    assert.equal(targetingComplete({ mode, ids: ["first"] }), true);
+  }
+  const first = ["abcd"];
+  assert.equal(selectTarget(first, "ABCD"), first);
+  assert.deepEqual(selectTarget(first, "ef"), ["abcd", "ef"]);
+  const limit = Array.from({ length: 100 }, (_, index) => String(index));
+  assert.equal(selectTarget(limit, "next"), limit);
+});
+
+test("uses publication rights independently of preview, immutable frequency and server window states", () => {
+  const draft = { status: "DRAFT", version: 7, draft: { draftVersion: 5, frequency: "MONTHLY" } };
+  const recurring = { ...draft, status: "ACTIVE", draft: { ...draft.draft, editing: true } };
+  const oneTime = { ...recurring, draft: { ...recurring.draft, frequency: "ONE_TIME" } };
+  assert.equal(publicationActionFor(draft, undefined, false, true), undefined);
+  assert.equal(publicationActionFor(draft, undefined, true, false), "publish");
+  assert.equal(publicationActionFor(recurring, "SCHEDULED", true, true), undefined);
+  assert.equal(publicationActionFor(recurring, "APPLYING", true, false), "publish");
+  assert.equal(publicationActionFor(recurring, "INTERRUPTED", true, false), undefined);
+  assert.equal(publicationActionFor(recurring, "INTERRUPTED", false, true), "reactivate");
+  assert.equal(publicationActionFor(oneTime, "SCHEDULED", true, false), "reprogram");
+  assert.equal(publicationActionFor(oneTime, "APPLYING", true, true), undefined);
+  assert.equal(publicationActionFor({ ...recurring, status: "ARCHIVED" }, "INTERRUPTED", true, true), undefined);
+  assert.equal(canOpenRevision({ ...oneTime, draft: { ...oneTime.draft, editing: false } }, "APPLYING", true, true), false);
+  assert.equal(canOpenRevision({ ...recurring, draft: { ...recurring.draft, editing: false } }, "INTERRUPTED", true, false), false);
+  const validation = { configurationVersion: 7, draftVersion: 5, errors: [] };
+  assert.equal(rulesVerified(draft, validation), true);
+  assert.equal(rulesVerified(draft, { ...validation, draftVersion: 4 }), false);
+  const draftError = { code: "CONTRIBUTION_CONFIGURATION_NOT_DRAFT" };
+  assert.equal(rulesVerified(recurring, { ...validation, errors: [draftError] }), true);
+  assert.equal(rulesVerified(recurring, { ...validation, errors: [draftError, { code: "CURRENCY_MISMATCH" }] }), false);
+});
+
+test("publication routes send exact versions, actions and cursor without extra writes", async () => {
+  const org = "org";
+  const record = { id: "config", version: 7, draft: { draftVersion: 5 } };
+  const signal = new AbortController().signal;
+  const versions = { version: 7, draftVersion: 5 };
+  const target = { mode: "INDIVIDUAL", ids: ["member"] };
+  const expected = [
+    ["PUT", "/targeting", { ...versions, targeting: target }],
+    ["GET", "/targeting-preview?limit=20&before=opaque-_token"],
+    ["POST", "/publications", versions],
+    ["POST", "/publications", { ...versions, reprogram: true }],
+    ["POST", "/reactivation", versions],
+    ["POST", "/revision-draft", { version: 7 }],
+    ["POST", "/cessation", { version: 7, date: "2027-04-01" }],
+    ["POST", "/published-archive", { version: 7 }],
+    ["POST", "/reconciliation"],
+    ["GET", "/revisions?limit=20&before=9"],
+    ["GET", "/application-windows?limit=20&before=5"],
+  ];
+  const fetch = mock.method(globalThis, "fetch", async (url, init) => {
+    const [method, suffix, body] = expected.shift();
+    assert.equal(url, "/api/v1/organizations/org/contribution-configurations/config" + suffix);
+    assert.equal(init.method ?? "GET", method);
+    assert.equal(init.signal, signal);
+    assert.equal(init.cache, "no-store");
+    assert.equal(init.headers.get("X-IKBS-Request"), method === "GET" ? null : "1");
+    assert.deepEqual(init.body && JSON.parse(init.body), body);
+    return Response.json({ nextBefore: "opaque-continuation", items: [] });
+  });
+  try {
+    await api.saveTargeting(org, record, target, signal);
+    assert.deepEqual(await api.readTargetingPreview(org, record.id, signal, "opaque-_token"), { nextBefore: "opaque-continuation", items: [] });
+    for (const action of ["publish", "reprogram", "reactivate"]) await api.publishConfiguration(org, record, action, signal);
+    await api.openRevisionDraft(org, record, signal);
+    await api.ceaseConfiguration(org, record, "2027-04-01", signal);
+    await api.archivePublishedConfiguration(org, record, signal);
+    await api.reconcileConfiguration(org, record.id, signal);
+    await api.readRevisions(org, record.id, signal, 9);
+    await api.readApplicationWindows(org, record.id, signal, 5);
+    assert.deepEqual(expected, []);
+  } finally {
+    fetch.mock.restore();
+  }
+});
+
+test("keeps backend conflicts explicit and never retries a refused publication", async () => {
+  const { configurationError, needsReload } = require(join(compiled, "features/contribution-configurations/presentation.js"));
+  const signal = new AbortController().signal;
+  const record = { id: "config", version: 7, draft: { draftVersion: 5 } };
+  const fetch = mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: "CONTRIBUTION_CONFIGURATION_VERSION_CONFLICT" }, { status: 409 }));
+  try {
+    await assert.rejects(api.publishConfiguration("org", record, "publish", signal), error => {
+      assert.equal(needsReload(error), true);
+      assert.match(configurationError(error), /Relisez la dernière version/);
+      return true;
+    });
+    assert.equal(fetch.mock.callCount(), 1);
+  } finally { fetch.mock.restore(); }
 });

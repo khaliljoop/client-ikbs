@@ -6,8 +6,8 @@ import { fieldClass, frequencies, maxCivil, minCivil, monthLimit, supportsCalend
 const weekdays = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 type Schedule = Pick<DraftRules, "required" | "frequency" | "startDate" | "endDate" | "paymentDeadlineRule">;
 
-export default function ScheduleFields({ values, onChange, disabled }: {
-  values: Schedule; onChange: (value: Partial<Schedule>) => void; disabled: boolean;
+export default function ScheduleFields({ values, onChange, disabled, frequencyLocked = false, deadlineInvalid = false }: {
+  values: Schedule; onChange: (value: Partial<Schedule>) => void; disabled: boolean; frequencyLocked?: boolean; deadlineInvalid?: boolean;
 }) {
   const { required, frequency, startDate, endDate, paymentDeadlineRule: rule } = values;
   const span = monthLimit(frequency);
@@ -19,7 +19,7 @@ export default function ScheduleFields({ values, onChange, disabled }: {
   return <fieldset disabled={disabled} className="min-w-0 space-y-4">
     <legend className="text-lg font-semibold">Périodicité et calendrier</legend>
     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="grid gap-1 text-sm">Périodicité<select className={fieldClass} value={frequency ?? ""}
+      <label className="grid gap-1 text-sm">Périodicité<select disabled={frequencyLocked} className={fieldClass} value={frequency ?? ""}
         onChange={event => onChange({ frequency: (event.target.value || null) as Frequency | null })}>
         <option value="">À définir</option>
         {Object.entries(frequencies).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -34,7 +34,7 @@ export default function ScheduleFields({ values, onChange, disabled }: {
         min={startDate || minCivil} max={maxCivil} value={endDate ?? ""} onChange={event => onChange({ endDate: event.target.value || null })} /></label>
     </div>
     <p className="text-sm text-ikbs-muted">Les périodes civiles suivent le calendrier standard. La semaine commence le lundi. Une cotisation ponctuelle a une seule occurrence. Une première ou dernière période partielle reste au montant intégral, sans prorata ni rattrapage des périodes antérieures au début.</p>
-    <label className="grid gap-1 text-sm">Règle de date limite<select className={fieldClass} value={rule?.kind ?? ""} onChange={event => selectDeadline(event.target.value)}>
+    <label className="grid gap-1 text-sm">Règle de date limite<select id="configuration-deadline-rule" aria-invalid={deadlineInvalid || undefined} className={fieldClass} value={rule?.kind ?? ""} onChange={event => selectDeadline(event.target.value)}>
       <option value="">À définir</option><option value="DAYS_AFTER_EFFECTIVE_START">Jours après le début effectif</option>
       <option value="PERIOD_END">Dernier jour de la période effective</option>
       {(supportsCalendarDay(frequency) || rule?.kind === "CALENDAR_DAY") &&

@@ -1,0 +1,14 @@
+auth-chrome
+✖ Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout (75333.665917ms)
+ℹ pass 0
+ℹ fail 1
+✖ Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout (75333.665917ms)
+  Error: Multiple organizations did not open the picker
+auth-reference
+✔ Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout (82089.091583ms)
+ℹ pass 1
+ℹ fail 0
+auth-replay
+✔ Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout (106850.191583ms)
+ℹ pass 1
+ℹ fail 0

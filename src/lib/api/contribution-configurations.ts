@@ -1,5 +1,7 @@
 import type {
   CalendarPage, Configuration, ConfigurationPage, ConfigurationQuery, ConfigurationValidation, DraftRules,
+  ApplicationWindow, PublicationHistory, PublicationResult, PublishedRevision, Reconciliation, Targeting, TargetingPreview,
+
 } from "../../types/contribution-configurations";
 import { apiClient } from "./client";
 
@@ -33,4 +35,38 @@ export function readCalendar(org: string, id: string, from: string, to: string, 
 }
 export function archiveConfiguration(org: string, id: string, version: number, signal: AbortSignal) {
   return apiClient<Configuration>(base(org, id) + "/status", mutation("PATCH", { version, status: "ARCHIVED" }, signal));
+}
+
+export function saveTargeting(org: string, record: Configuration, targeting: Targeting, signal: AbortSignal) {
+  return apiClient<Configuration>(base(org, record.id) + "/targeting",
+    mutation("PUT", { version: record.version, draftVersion: record.draft.draftVersion, targeting }, signal));
+}
+export function readTargetingPreview(org: string, id: string, signal: AbortSignal, before?: string) {
+  return apiClient<TargetingPreview>(base(org, id) + "/targeting-preview?" +
+    new URLSearchParams({ limit: "20", ...(before && { before }) }), { signal });
+}
+export function publishConfiguration(org: string, record: Configuration, action: "publish" | "reprogram" | "reactivate", signal: AbortSignal) {
+  return apiClient<PublicationResult>(base(org, record.id) + (action === "reactivate" ? "/reactivation" : "/publications"),
+    mutation("POST", { version: record.version, draftVersion: record.draft.draftVersion, ...(action === "reprogram" && { reprogram: true }) }, signal));
+}
+export function readRevisions(org: string, id: string, signal: AbortSignal, before?: number) {
+  return apiClient<PublicationHistory<PublishedRevision>>(historyPath(org, id, "revisions", before), { signal });
+}
+export function readApplicationWindows(org: string, id: string, signal: AbortSignal, before?: number) {
+  return apiClient<PublicationHistory<ApplicationWindow>>(historyPath(org, id, "application-windows", before), { signal });
+}
+function historyPath(org: string, id: string, route: string, before?: number) {
+  return base(org, id) + "/" + route + "?" + new URLSearchParams({ limit: "20", ...(before !== undefined && { before: String(before) }) });
+}
+export function openRevisionDraft(org: string, record: Configuration, signal: AbortSignal) {
+  return apiClient<Configuration>(base(org, record.id) + "/revision-draft", mutation("POST", { version: record.version }, signal));
+}
+export function ceaseConfiguration(org: string, record: Configuration, date: string, signal: AbortSignal) {
+  return apiClient<Configuration>(base(org, record.id) + "/cessation", mutation("POST", { version: record.version, date }, signal));
+}
+export function archivePublishedConfiguration(org: string, record: Configuration, signal: AbortSignal) {
+  return apiClient<Configuration>(base(org, record.id) + "/published-archive", mutation("POST", { version: record.version }, signal));
+}
+export function reconcileConfiguration(org: string, id: string, signal: AbortSignal) {
+  return apiClient<Reconciliation>(base(org, id) + "/reconciliation", { method: "POST", signal });
 }

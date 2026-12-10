@@ -1,0 +1,1 @@
+../contribution-publications-browser/firestore-fixture.mjs

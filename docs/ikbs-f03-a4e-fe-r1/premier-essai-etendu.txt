@@ -1,0 +1,1 @@
+Préparation des commissions en parallèle : HTTP 500, Firestore 3 « Transaction is invalid or closed ». Recette rejouée avec création séquentielle.

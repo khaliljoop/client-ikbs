@@ -27,7 +27,7 @@ export interface ConfigurationMetadata {
   updatedAt: string;
 }
 export interface Configuration extends ConfigurationMetadata {
-  draft: DraftRules & { draftVersion: number };
+  draft: DraftRules & { draftVersion: number; targeting?: Targeting; editing?: boolean };
 }
 export interface ConfigurationPage {
   items: ConfigurationMetadata[];
@@ -66,4 +66,58 @@ export interface CalendarOccurrence {
 export interface CalendarPage {
   items: CalendarOccurrence[];
   nextContinuation: string | null;
+}
+
+export type Targeting = { mode: "ALL_MEMBERS" } |
+  { mode: "BY_CATEGORY" | "BY_COMMISSION" | "INDIVIDUAL"; ids: string[] };
+export interface TargetingPreview {
+  reference: "CURRENT";
+  historicalEligibility: "INDETERMINATE";
+  items: { memberId: string; admissible: boolean; categoryId: string | null; anomalies: string[] }[];
+  nextBefore: string | null;
+}
+export type ApplicationState = "UNPUBLISHED" | "SCHEDULED" | "APPLYING" | "CESSATION_SCHEDULED" | "ENDED" | "INTERRUPTED" | "CANCELLED";
+export interface PublishedRevision {
+  id: string;
+  number: number;
+  required: boolean;
+  frequency: Frequency;
+  startDate: string;
+  endDateExclusive: string | null;
+  paymentDeadlineRule: DeadlineRule;
+  pricing: Pricing;
+  currencyCode: string;
+  timeZone: string;
+  targeting: Targeting;
+  publishedAt: string;
+}
+export interface ApplicationWindow {
+  id: string;
+  revisionId: string;
+  sequence: number;
+  startDate: string;
+  endDateExclusive: string | null;
+  timeZone: string;
+  ceased: boolean;
+  cancelled: boolean;
+  applicationState: ApplicationState;
+}
+export interface PublicationHistory<T> {
+  status: ConfigurationStatus;
+  applicationState: ApplicationState;
+  items: T[];
+  nextBefore: number | null;
+}
+export interface PublicationResult {
+  configuration: Configuration;
+  revision: PublishedRevision;
+  window: Omit<ApplicationWindow, "applicationState">;
+  applicationState: ApplicationState;
+  warnings: { code: string; scope: "CURRENT_SAMPLE" }[];
+  warningCoverage: { scope: "CURRENT_SAMPLE"; evaluated: number; exhaustive: false } | null;
+}
+export interface Reconciliation {
+  status: ConfigurationStatus;
+  active: number;
+  scheduled: number;
 }
