@@ -1,0 +1,15 @@
+  PID  PPID COMM
+68940 68939 next-server (v16.3.5)
+p68940
+fcwd
+n/Users/senrm/Documents/mesprojets/frontend/client-ikbs
+api_ikbs-api sha256:f3ca817971b73f748fb6fb03d74ca4532339b4e68829c09b2d1750d88f06c9e4 api_ikbs_node_modules /app/node_modules
+
+fastify true
+nodemailer true
+firebase-admin true
+tsx true
+zod true
+v22.23.5
+sha256:f3ca817971b73f748fb6fb03d74ca4532339b4e68829c09b2d1750d88f06c9e4
+Web relais 401

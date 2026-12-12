@@ -1,0 +1,7 @@
+# F03-B1a-2 — Plan proposé d’intégration
+
+Cette livraison isolée est partielle et n’est pas prête à intégrer globalement. Recevoir les résultats, arbitrer le traitement de la date du fondateur sans fuseau et terminer ou replanifier le lot B ainsi que les tris restants. Vérifier les délégations de lecture du registre avec les opérateurs avant bascule. Le rôle membre simple muni de la seule lecture d’organisation aura accès à Mon profil et aux rattachements propres. Donner `members.read` uniquement lorsqu’un périmètre d’annuaire est autorisé.
+
+Rejouer la qualification cumulative sur la révision recevable. Vérifier que les sources actives portent toujours la base effective INT, confirmée par les manifestes, puis réaliser `git apply --check` des deux patches. Préserver les modifications utilisateur et sauvegarder les sources ciblées. Fermer temporairement la fenêtre des deux consommateurs Web et API avant application coordonnée. Respecter la procédure INT antérieure avec Compose standard et valeurs effectives 0/0. Garder les émulateurs et volumes en place. Vérifier santé, session, lectures autorisées et sortie de maintenance. N’effectuer aucune migration des anciennes fiches par ce plan.
+
+En cas de divergence pendant une intégration autorisée, refermer les accès, revenir aux deux versions INT ensemble et vérifier redémarrage et droits. L’inversion des patches ne supprime aucun événement ou fait métier persistant. Toute décision concernant des écritures effectuées relève d’une intervention séparée.

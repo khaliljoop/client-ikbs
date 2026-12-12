@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Loader2, Save, X } from "lucide-react";
 
 import Modal from "@/components/ui/modal/Modal";
@@ -27,7 +27,7 @@ interface FormModalProps {
   loading?: boolean;
 
   submitLabel?: string;
-  submitError?: string;
+  submitError?: ReactNode;
   cancelLabel?: string;
 
   onChange: (

@@ -1,0 +1,21 @@
+8d589fa061b9162f0384d2730d9b0b40c5a3578af619d4045ebb72cb30aee6db 2026-12-10T20:54:21.584129222Z 13925
+/Users/senrm/Documents/mesprojets/backend/API_IKBS/docker-compose.yml,/Users/senrm/Documents/mesprojets/backend/API_IKBS/docker-compose.override.yml,/tmp/ikbs-r3.WXyCOX/safe-bootstrap.yml
+bind /app/src
+bind /app/package.json
+bind /app/package-lock.json
+bind /app/tsconfig.json
+volume /app/node_modules
+api_ikbs_default
+FIRESTORE_EMULATOR_HOST=host.docker.internal:18081
+IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0
+FIREBASE_AUTH_EMULATOR_HOST=host.docker.internal:19099
+FIREBASE_PROJECT_ID=demo-ikbs-l1a
+IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0
+api_ikbs_node_modules
+
+node 9585 IPv4 127.0.0.1:19099
+java 9670 IPv6 127.0.0.1:18081
+com.docke 31900 IPv4 127.0.0.1:3000
+node 68940 IPv6 *:3000
+Fastify 200
+Next 200

@@ -1,0 +1,4 @@
+be incremental | application, SHA-256 des sources finales et inversion vérifiées
+be consolidated | application, SHA-256 des sources finales et inversion vérifiées
+fe incremental | application, SHA-256 des sources finales et inversion vérifiées
+fe consolidated | application, SHA-256 des sources finales et inversion vérifiées

@@ -1,0 +1,20 @@
+Sauvegardes ciblées /tmp/ikbs-int.K7G9vi/backup
+Fenêtre fermée, API et Next arrêtés
+IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0
+IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0
+FIREBASE_PROJECT_ID=demo-ikbs-l1a
+FIRESTORE_EMULATOR_HOST=host.docker.internal:18081
+FIREBASE_AUTH_EMULATOR_HOST=host.docker.internal:19099
+ Container api-ikbs  Recreate
+ Container api-ikbs  Recreated
+ Container api-ikbs  Starting
+ Container api-ikbs  Started
+Actif IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0
+Actif IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0
+Actif FIREBASE_PROJECT_ID=demo-ikbs-l1a
+Actif FIRESTORE_EMULATOR_HOST=host.docker.internal:18081
+Actif FIREBASE_AUTH_EMULATOR_HOST=host.docker.internal:19099
+API HTTP 200, démarrage sans trace de bootstrap
+Web HTTP 200, relais anonyme 401
+970ea726b7a5b01fd4480279b24e4a974078ef064c4b01a238281c402a5bac0b sha256:f3ca817971b73f748fb6fb03d74ca4532339b4e68829c09b2d1750d88f06c9e4 2026-12-11T22:38:34.811450045Z 20649
+Nouveau parent Next.js 65536

@@ -1,0 +1,25 @@
+Compose fusionné : env_file 1/1 remplacé par 0/0 ; shell 0 prime sur interpolation 1.
+ Container api-jetable  Creating
+ Container api-jetable  Created
+ Container api-jetable  Starting
+ Container api-jetable  Started
+IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0
+IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0
+HTTP 200
+ Container api-jetable  Recreate
+ Container api-jetable  Recreated
+ Container api-jetable  Starting
+ Container api-jetable  Started
+IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0
+IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0
+HTTP 200
+ Container api-jetable  Restarting
+ Container api-jetable  Started
+IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0
+IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0
+HTTP 200
+Démarrage, recréation et redémarrage sans surcharge des flags : vérifiés.
+ Container api-jetable  Stopping
+ Container api-jetable  Stopped
+ Container api-jetable  Removing
+ Container api-jetable  Removed

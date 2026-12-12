@@ -1,0 +1,1 @@
+Premier parcours transversal : PATCH statut membre, HTTP 403 FORBIDDEN. Octroi members.lifecycle absent de la fixture initiale. Rejeu avec permission explicite sur le seul administrateur synthétique.

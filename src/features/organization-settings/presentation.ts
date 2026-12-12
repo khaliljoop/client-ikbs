@@ -65,3 +65,8 @@ export function settingsError(error: unknown) {
   if (error instanceof TypeError) return "Connexion au service impossible. Vérifiez votre réseau et réessayez.";
   return "Le service des paramètres est indisponible. Réessayez.";
 }
+
+export function organizationTimeZones() {
+  return Array.from(new Set(["UTC", "Africa/Dakar", "Africa/Abidjan", "Africa/Conakry", "Africa/Kinshasa",
+    "Europe/Paris", ...(Intl.supportedValuesOf?.("timeZone") ?? [])])).sort();
+}

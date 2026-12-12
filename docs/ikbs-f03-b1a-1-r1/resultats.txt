@@ -1,0 +1,34 @@
+
+be-memory
+ Test Files  54 passed | 2 skipped (56)
+      Tests  281 passed | 23 skipped (304)
+
+be-emulator
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+ Test Files  1 failed | 61 passed (62)
+      Tests  1 failed | 341 passed (342)
+
+be-reserves-firestore
+ Test Files  3 passed (3)
+      Tests  7 passed (7)
+
+be-found-firestore-final
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+
+Frontend
+✔ keeps Fastify's refusal of self-assignment visible (0.196916ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 2321.862625
+
+Chrome
+Chrome : ancienne fiche, création membre, date civile, approbation, calendrier et fondateur vérifiés.
+configurations 0
+publications 0
+publications-r1 0

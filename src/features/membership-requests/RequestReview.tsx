@@ -8,6 +8,7 @@ import DataTable from "@/components/ui/table/DataTable";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 import { listMembershipRequests, membershipRequestError, requestStatuses, retryMembershipAccessEmail, reviewMembershipRequest,
   type MembershipRequest, type RequestStatus } from "@/lib/api/membership-requests";
+import { organizationTimeZones } from "@/features/organization-settings/presentation";
 import { requestReview } from "@/lib/auth/workspaces";
 
 const labels = { PENDING: "En attente", APPROVED: "Approuvée", REJECTED: "Refusée" };
@@ -50,12 +51,17 @@ function Register() {
   async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected || !action || pending.current) return;
-    const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+    const values = new FormData(event.currentTarget);
     pending.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      const updated = await reviewMembershipRequest(selected.id, action, reason);
+      const updated = action === "approve"
+        ? await reviewMembershipRequest(selected.id, action, {
+          founderJoinedOn: String(values.get("founderJoinedOn") ?? ""),
+          organizationTimeZone: String(values.get("organizationTimeZone") ?? "").trim(),
+        })
+        : await reviewMembershipRequest(selected.id, action, String(values.get("reason") ?? "").trim());
       toast.success(action === "approve"
         ? (updated.accessEmailStatus === "PENDING" ? "Demande approuvée. L’invitation reste en attente." : "Demande approuvée. L’organisation a été créée.")
         : "Demande refusée.");
@@ -117,7 +123,7 @@ function Register() {
         emptyMessage="Aucune demande pour ces filtres."
         columns={[
           { key: "reference", label: "Référence", render: (_, item) => <button type="button"
-            className="font-medium text-ikbs-primary hover:underline" onClick={() => setSelected(item)}>{item.reference}</button> },
+            className="font-medium text-ikbs-primary hover:underline" onClick={() => { setSelected(item); setAction(undefined); setError(undefined); }}>{item.reference}</button> },
           { key: "organizationName", label: "Organisation", render: (_, item) => <span className="whitespace-normal break-words">{item.organizationName}</span> },
           { key: "firstName", label: "Demandeur", render: (_, item) => <span className="whitespace-normal">{item.firstName} {item.lastName}</span> },
           { key: "status", label: "Statut", render: (_, item) => labels[item.status] },
@@ -126,7 +132,7 @@ function Register() {
         pagination={data && { enabled: true, page, limit: 10, total: data.pagination.total,
           totalPages: data.pagination.totalPages, onPageChange: setPage }}
       />}
-    {selected && <Modal open title={selected.reference} onClose={close}>
+    {selected && <Modal key={selected.id} open title={selected.reference} onClose={close}>
       <div className="space-y-4">
         <div>
           <h2 className="break-words text-lg font-semibold">{selected.organizationName}</h2>
@@ -153,7 +159,18 @@ function Register() {
               : "Cette ancienne demande doit être redéposée par le demandeur."}
           </p>}
           {action ? <form className="space-y-3" onSubmit={review}>
-            {action === "approve" ? <p>Confirmer la création de l’organisation et l’accès administrateur du demandeur ?</p>
+            {action === "approve" ? <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+              <legend className="font-semibold">Informations d’adhésion du fondateur</legend>
+              <p className="text-sm text-ikbs-muted sm:col-span-2">Renseignez la date réelle d’adhésion confirmée par le fondateur. Cette date peut être antérieure à la création de son compte IKBS.</p>
+              <label className="grid gap-1 text-sm font-medium">Date réelle d’adhésion du fondateur
+                <input className={field} name="founderJoinedOn" type="date" required />
+              </label>
+              <label className="grid gap-1 text-sm font-medium">Fuseau horaire de l’organisation
+                <input className={field} name="organizationTimeZone" list="founder-time-zones" placeholder="Africa/Dakar" maxLength={100} required />
+                <datalist id="founder-time-zones">{organizationTimeZones().map((zone) => <option key={zone} value={zone} />)}</datalist>
+              </label>
+              <p className="sm:col-span-2">Confirmer la création de l’organisation et l’accès administrateur du demandeur ?</p>
+            </fieldset>
               : <label className="grid gap-1 text-sm font-medium">Motif du refus (facultatif)
                 <textarea className={field} name="reason" rows={3} maxLength={1000} disabled={busy} /></label>}
             <div className="flex flex-wrap gap-2">

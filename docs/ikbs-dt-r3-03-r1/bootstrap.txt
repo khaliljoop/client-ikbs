@@ -1,0 +1,14 @@
+BOOT01 normal absent PASS
+BOOT02 normal zéro PASS
+Inventaires initiaux et après démarrages normaux {"initial":{"users":0,"documents":0,"auth":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","firestore":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},"absent":{"users":0,"documents":0,"auth":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","firestore":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},"zero":{"users":0,"documents":0,"auth":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","firestore":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"}}
+BOOT06 valeur invalide PASS
+BOOT07 valeur vide PASS
+BOOT08 production PASS
+BOOT09 projet interdit PASS
+Contrôle deux comptes avant écriture PASS
+BOOT03 super seul PASS
+BOOT04 organisation seule PASS
+BOOT05 et BOOT16 simultané et idempotent PASS
+BOOT12 et BOOT19 démarrage normal sur fixtures et connexion PASS
+BOOT20 échec d’initialisation PASS
+BOOT15, BOOT17 et BOOT18 PASS ; journaux des processus contrôlés ; empreintes d’inventaire comparées.

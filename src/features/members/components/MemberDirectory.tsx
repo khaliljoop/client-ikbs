@@ -24,8 +24,8 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   </div>;
 }
 
-function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref }: {
-  organizationId: string; href: string; canWrite: boolean; canManageStatus: boolean; rolesHref?: string;
+function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref, settingsHref }: {
+  organizationId: string; href: string; canWrite: boolean; canManageStatus: boolean; rolesHref?: string; settingsHref?: string;
 }) {
   const [showArchives, setShowArchives] = useState(false);
   const archived = canManageStatus && showArchives;
@@ -68,7 +68,7 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
       {canWrite && !archived && <button type="button" className="rounded-lg bg-ikbs-primary px-4 py-2 text-white"
         onClick={() => setAdding(true)}>Ajouter un membre</button>}
     </header>
-    {canWrite && adding && <MemberForm organizationId={organizationId} onClose={() => setAdding(false)}
+    {canWrite && adding && <MemberForm organizationId={organizationId} settingsHref={settingsHref} onClose={() => setAdding(false)}
       onSaved={(member) => {
         setAdding(false);
         setAttempt((value) => value + 1);
@@ -173,6 +173,11 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
             onSaved={refreshDetail} onRefresh={refreshDetail} />}
           </div>
         </header>
+        <section className="space-y-2 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">Informations générales</h2>
+          <p>Date d’adhésion{" "}{result.joinedOn?.split("-").reverse().join("/") || "Non renseignée"}</p>
+          {!result.joinedOn && <p className="text-sm text-ikbs-muted">La régularisation historique sera disponible ultérieurement.</p>}
+        </section>
         {personal && result.status !== "ARCHIVED" && editing && <MemberForm organizationId={organizationId} member={result}
           onClose={() => setEditing(false)} onSaved={(updated) => { setResult(updated); setEditing(false); }} />}
         {personal && <section className="space-y-4 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
@@ -211,5 +216,5 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
       categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
       canInvite={canWrite && workspace.permissions.includes(rolesAssign)} />
     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}
-      canManageStatus={canManageStatus} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
+      canManageStatus={canManageStatus} settingsHref={settingsHref} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
 }

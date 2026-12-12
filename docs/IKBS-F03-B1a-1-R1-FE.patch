@@ -1,0 +1,572 @@
+diff --git a/src/components/ui/forms/FormModal.tsx b/src/components/ui/forms/FormModal.tsx
+index 469cbf6..d3d0e6b 100644
+--- a/src/components/ui/forms/FormModal.tsx
++++ b/src/components/ui/forms/FormModal.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import type { FormEvent } from "react";
++import type { FormEvent, ReactNode } from "react";
+ import { Loader2, Save, X } from "lucide-react";
+ 
+ import Modal from "@/components/ui/modal/Modal";
+@@ -27,7 +27,7 @@ interface FormModalProps {
+   loading?: boolean;
+ 
+   submitLabel?: string;
+-  submitError?: string;
++  submitError?: ReactNode;
+   cancelLabel?: string;
+ 
+   onChange: (
+diff --git a/src/features/members/components/MemberDirectory.tsx b/src/features/members/components/MemberDirectory.tsx
+index 5273c4c..cf9e345 100644
+--- a/src/features/members/components/MemberDirectory.tsx
++++ b/src/features/members/components/MemberDirectory.tsx
+@@ -24,8 +24,8 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
+   </div>;
+ }
+ 
+-function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref }: {
+-  organizationId: string; href: string; canWrite: boolean; canManageStatus: boolean; rolesHref?: string;
++function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref, settingsHref }: {
++  organizationId: string; href: string; canWrite: boolean; canManageStatus: boolean; rolesHref?: string; settingsHref?: string;
+ }) {
+   const [showArchives, setShowArchives] = useState(false);
+   const archived = canManageStatus && showArchives;
+@@ -68,7 +68,7 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
+       {canWrite && !archived && <button type="button" className="rounded-lg bg-ikbs-primary px-4 py-2 text-white"
+         onClick={() => setAdding(true)}>Ajouter un membre</button>}
+     </header>
+-    {canWrite && adding && <MemberForm organizationId={organizationId} onClose={() => setAdding(false)}
++    {canWrite && adding && <MemberForm organizationId={organizationId} settingsHref={settingsHref} onClose={() => setAdding(false)}
+       onSaved={(member) => {
+         setAdding(false);
+         setAttempt((value) => value + 1);
+@@ -173,6 +173,11 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
+             onSaved={refreshDetail} onRefresh={refreshDetail} />}
+           </div>
+         </header>
++        <section className="space-y-2 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
++          <h2 className="text-lg font-semibold">Informations générales</h2>
++          <p>Date d’adhésion{" "}{result.joinedOn?.split("-").reverse().join("/") || "Non renseignée"}</p>
++          {!result.joinedOn && <p className="text-sm text-ikbs-muted">La régularisation historique sera disponible ultérieurement.</p>}
++        </section>
+         {personal && result.status !== "ARCHIVED" && editing && <MemberForm organizationId={organizationId} member={result}
+           onClose={() => setEditing(false)} onSaved={(updated) => { setResult(updated); setEditing(false); }} />}
+         {personal && <section className="space-y-4 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
+@@ -211,5 +216,5 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
+       categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
+       canInvite={canWrite && workspace.permissions.includes(rolesAssign)} />
+     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}
+-      canManageStatus={canManageStatus} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
++      canManageStatus={canManageStatus} settingsHref={settingsHref} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
+ }
+diff --git a/src/features/members/components/MemberForm.tsx b/src/features/members/components/MemberForm.tsx
+index 6d21eb7..c4ae96f 100644
+--- a/src/features/members/components/MemberForm.tsx
++++ b/src/features/members/components/MemberForm.tsx
+@@ -1,5 +1,7 @@
+ "use client";
+ 
++import Link from "next/link";
++import { ApiError } from "@/lib/api/client";
+ import { useRef, useState } from "react";
+ import FormModal from "@/components/ui/forms/FormModal";
+ import type { DynamicFormField, FormErrors, FormValues } from "@/components/ui/forms/DynamicForm";
+@@ -19,14 +21,16 @@ const personalFields: DynamicFormField[] = [
+ ];
+ const createFields: DynamicFormField[] = [
+   ...personalFields,
++  { type: "input", name: "joinedOn", label: "Date réelle d’adhésion", inputType: "date", required: true },
+   { type: "input", name: "username", label: "Nom d’utilisateur", required: true,
+     helperText: "Identifiant de la fiche. La création ne donne aucun accès à IKBS." },
+   { type: "input", name: "code", label: "Code membre", disabled: true },
+ ];
+ 
+-export default function MemberForm({ organizationId, member, onClose, onSaved }: {
++export default function MemberForm({ organizationId, member, settingsHref, onClose, onSaved }: {
+   organizationId: string;
+   member?: MemberDetail;
++  settingsHref?: string;
+   onClose: () => void;
+   onSaved: (saved: MemberDetail) => void;
+ }) {
+@@ -34,10 +38,10 @@ export default function MemberForm({ organizationId, member, onClose, onSaved }:
+   const [values, setValues] = useState<FormValues>({
+     firstName: member?.firstName ?? "", lastName: member?.lastName ?? "",
+     email: personal?.email ?? "", phone: personal?.phone ?? "", address: personal?.address ?? "",
+-    gender: personal?.gender ?? "", username: "", code: "Généré à l’enregistrement",
++    joinedOn: "", gender: personal?.gender ?? "", username: "", code: "Généré à l’enregistrement",
+   });
+   const [errors, setErrors] = useState<FormErrors>({});
+-  const [submitError, setSubmitError] = useState<string>();
++  const [submitError, setSubmitError] = useState<{ message: string; calendar: boolean }>();
+   const [saving, setSaving] = useState(false);
+   const pending = useRef(false);
+   const toast = useToast();
+@@ -62,6 +66,8 @@ export default function MemberForm({ organizationId, member, onClose, onSaved }:
+     if (!member && !/^[a-z0-9._-]{3,50}$/.test(username)) {
+       problems.username = "Utilisez 3 à 50 lettres, chiffres, points, tirets ou underscores.";
+     }
++    const joinedOn = String(values.joinedOn);
++    if (!member && !joinedOn) problems.joinedOn = "Renseignez la date réelle d’adhésion.";
+     setErrors(problems);
+     setSubmitError(undefined);
+     if (Object.keys(problems).length) return;
+@@ -77,13 +83,13 @@ export default function MemberForm({ organizationId, member, onClose, onSaved }:
+           ...(gender !== (personal?.gender ?? null) && { gender }),
+         })
+         : await createMember(organizationId, {
+-          firstName, lastName, email, username, ...(phone && { phone }),
++          firstName, lastName, email, username, joinedOn, ...(phone && { phone }),
+           ...(address && { address }), ...(gender && { gender }),
+         });
+       toast.success(member ? "Fiche membre mise à jour." : "Membre ajouté.");
+-      onSaved(saved);
++      onSaved({ ...saved, joinedOn: "joinedOn" in saved && (typeof saved.joinedOn === "string" || saved.joinedOn === null) ? saved.joinedOn : joinedOn });
+     } catch (error) {
+-      setSubmitError(memberMutationError(error));
++      setSubmitError({ message: memberMutationError(error), calendar: error instanceof ApiError && error.code === "ORGANIZATION_CALENDAR_UNAVAILABLE" });
+     } finally {
+       pending.current = false;
+       setSaving(false);
+@@ -92,7 +98,7 @@ export default function MemberForm({ organizationId, member, onClose, onSaved }:
+ 
+   return <FormModal open title={member ? "Modifier le membre" : "Ajouter un membre"}
+     fields={member ? personalFields : createFields} values={values} errors={errors} columns={2}
+-    loading={saving} submitError={submitError} onSubmit={save}
++    loading={saving} submitError={submitError && <>{submitError.message}{submitError.calendar && settingsHref && <> <Link className="underline" href={settingsHref}>Ouvrir les paramètres</Link></>}</>} onSubmit={save}
+     onClose={() => { if (!pending.current) onClose(); }}
+     onChange={(name, value) => {
+       setValues((current) => ({ ...current, [name]: value }));
+diff --git a/src/features/membership-requests/RequestReview.tsx b/src/features/membership-requests/RequestReview.tsx
+index aaaedcc..cca3372 100644
+--- a/src/features/membership-requests/RequestReview.tsx
++++ b/src/features/membership-requests/RequestReview.tsx
+@@ -8,6 +8,7 @@ import DataTable from "@/components/ui/table/DataTable";
+ import { useToast } from "@/components/ui/toast/ToastProvider";
+ import { listMembershipRequests, membershipRequestError, requestStatuses, retryMembershipAccessEmail, reviewMembershipRequest,
+   type MembershipRequest, type RequestStatus } from "@/lib/api/membership-requests";
++import { organizationTimeZones } from "@/features/organization-settings/presentation";
+ import { requestReview } from "@/lib/auth/workspaces";
+ 
+ const labels = { PENDING: "En attente", APPROVED: "Approuvée", REJECTED: "Refusée" };
+@@ -50,12 +51,17 @@ function Register() {
+   async function review(event: FormEvent<HTMLFormElement>) {
+     event.preventDefault();
+     if (!selected || !action || pending.current) return;
+-    const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
++    const values = new FormData(event.currentTarget);
+     pending.current = true;
+     setBusy(true);
+     setError(undefined);
+     try {
+-      const updated = await reviewMembershipRequest(selected.id, action, reason);
++      const updated = action === "approve"
++        ? await reviewMembershipRequest(selected.id, action, {
++          founderJoinedOn: String(values.get("founderJoinedOn") ?? ""),
++          organizationTimeZone: String(values.get("organizationTimeZone") ?? "").trim(),
++        })
++        : await reviewMembershipRequest(selected.id, action, String(values.get("reason") ?? "").trim());
+       toast.success(action === "approve"
+         ? (updated.accessEmailStatus === "PENDING" ? "Demande approuvée. L’invitation reste en attente." : "Demande approuvée. L’organisation a été créée.")
+         : "Demande refusée.");
+@@ -153,7 +159,18 @@ function Register() {
+               : "Cette ancienne demande doit être redéposée par le demandeur."}
+           </p>}
+           {action ? <form className="space-y-3" onSubmit={review}>
+-            {action === "approve" ? <p>Confirmer la création de l’organisation et l’accès administrateur du demandeur ?</p>
++            {action === "approve" ? <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
++              <legend className="font-semibold">Informations d’adhésion du fondateur</legend>
++              <p className="text-sm text-ikbs-muted sm:col-span-2">Renseignez la date réelle d’adhésion confirmée par le fondateur. Cette date peut être antérieure à la création de son compte IKBS.</p>
++              <label className="grid gap-1 text-sm font-medium">Date réelle d’adhésion du fondateur
++                <input className={field} name="founderJoinedOn" type="date" required />
++              </label>
++              <label className="grid gap-1 text-sm font-medium">Fuseau horaire de l’organisation
++                <input className={field} name="organizationTimeZone" list="founder-time-zones" placeholder="Africa/Dakar" maxLength={100} required />
++                <datalist id="founder-time-zones">{organizationTimeZones().map((zone) => <option key={zone} value={zone} />)}</datalist>
++              </label>
++              <p className="sm:col-span-2">Confirmer la création de l’organisation et l’accès administrateur du demandeur ?</p>
++            </fieldset>
+               : <label className="grid gap-1 text-sm font-medium">Motif du refus (facultatif)
+                 <textarea className={field} name="reason" rows={3} maxLength={1000} disabled={busy} /></label>}
+             <div className="flex flex-wrap gap-2">
+diff --git a/src/features/organization-settings/SettingsForm.tsx b/src/features/organization-settings/SettingsForm.tsx
+index aeeae67..3302cc4 100644
+--- a/src/features/organization-settings/SettingsForm.tsx
++++ b/src/features/organization-settings/SettingsForm.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import { organizationTimeZones } from "./presentation";
+ import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
+ import type { FormEvent } from "react";
+ import Button from "@/components/ui/Button";
+@@ -22,8 +23,7 @@ export function SettingsForm({ settings, input, currencies, canManage, busy, can
+   const CurrencyLockIcon = settings.currencyLocked ? LockKeyhole : LockKeyholeOpen;
+   const currencyEditable = canManage && !settings.currencyLocked;
+   const incomplete = !settings.currencyCode || !settings.timeZone;
+-  const zones = Array.from(new Set(["UTC", "Africa/Dakar", "Africa/Abidjan", "Africa/Conakry", "Africa/Kinshasa",
+-    "Europe/Paris", ...(Intl.supportedValuesOf?.("timeZone") ?? [])])).sort();
++  const zones = organizationTimeZones();
+ 
+   return <form onSubmit={save} className="space-y-5">
+     {incomplete && <p className="rounded-lg border border-ikbs-border p-3 text-sm text-ikbs-muted">
+diff --git a/src/features/organization-settings/presentation.ts b/src/features/organization-settings/presentation.ts
+index 345ad00..86ef9fd 100644
+--- a/src/features/organization-settings/presentation.ts
++++ b/src/features/organization-settings/presentation.ts
+@@ -65,3 +65,8 @@ export function settingsError(error: unknown) {
+   if (error instanceof TypeError) return "Connexion au service impossible. Vérifiez votre réseau et réessayez.";
+   return "Le service des paramètres est indisponible. Réessayez.";
+ }
++
++export function organizationTimeZones() {
++  return Array.from(new Set(["UTC", "Africa/Dakar", "Africa/Abidjan", "Africa/Conakry", "Africa/Kinshasa",
++    "Europe/Paris", ...(Intl.supportedValuesOf?.("timeZone") ?? [])])).sort();
++}
+diff --git a/src/lib/api/members.ts b/src/lib/api/members.ts
+index d150eed..a5e56bd 100644
+--- a/src/lib/api/members.ts
++++ b/src/lib/api/members.ts
+@@ -21,6 +21,7 @@ export interface MemberPersonalDetails {
+ }
+ 
+ export interface MemberDetail extends DirectoryMember {
++  joinedOn: string | null;
+   personal?: MemberPersonalDetails;
+ }
+ 
+@@ -76,6 +77,7 @@ export interface MemberNames {
+ }
+ 
+ export interface CreateMemberInput extends MemberNames {
++  joinedOn: string;
+   username: string;
+   email: string;
+   phone?: string;
+@@ -97,6 +99,9 @@ export function memberMutationError(error: unknown) {
+     if (error.code === "MEMBER_EMAIL_ALREADY_EXISTS") return "Cette adresse email est déjà utilisée dans l’organisation.";
+     if (error.code === "MEMBER_USERNAME_ALREADY_EXISTS") return "Ce nom d’utilisateur est déjà utilisé dans l’organisation.";
+     if (error.code === "MEMBER_CODE_ALREADY_EXISTS") return "Le code généré est déjà utilisé. Contactez l’administrateur.";
++    if (error.code === "MEMBER_ADMISSION_DATE_INVALID") return "La date réelle d’adhésion est invalide.";
++    if (error.code === "MEMBER_ADMISSION_DATE_FUTURE") return "La date d’adhésion ne peut pas être future.";
++    if (error.code === "ORGANIZATION_CALENDAR_UNAVAILABLE") return "Le fuseau horaire doit être configuré dans les paramètres de l’organisation.";
+     if (error.status === 400) return "Vérifiez les champs du formulaire.";
+     if (error.status === 403) return "Votre compte ne peut pas enregistrer les fiches membres.";
+   }
+diff --git a/src/lib/api/membership-requests.ts b/src/lib/api/membership-requests.ts
+index bb8c1b0..2024536 100644
+--- a/src/lib/api/membership-requests.ts
++++ b/src/lib/api/membership-requests.ts
+@@ -61,9 +61,13 @@ export function listMembershipRequests(page: number, status: RequestStatus | "",
+   );
+ }
+ 
+-export function reviewMembershipRequest(id: string, action: "approve" | "reject", reason?: string) {
++type FounderAdmission = { founderJoinedOn: string; organizationTimeZone: string };
++
++export function reviewMembershipRequest(id: string, action: "approve", admission: FounderAdmission): Promise<MembershipRequest>;
++export function reviewMembershipRequest(id: string, action: "reject", reason?: string): Promise<MembershipRequest>;
++export function reviewMembershipRequest(id: string, action: "approve" | "reject", input?: FounderAdmission | string) {
+   return apiClient<MembershipRequest>(base + "/" + encodeURIComponent(id) + "/" + action, {
+-    method: "PATCH", ...(action === "reject" && { body: JSON.stringify(reason ? { reason } : {}) }),
++    method: "PATCH", body: JSON.stringify(typeof input === "string" ? { reason: input } : input ?? {}),
+   });
+ }
+ 
+@@ -86,6 +90,9 @@ export function membershipRequestError(error: unknown) {
+     if (error.code === "APPLICANT_ACCOUNT_UNAVAILABLE") return "Le compte du demandeur est indisponible ou son adresse a changé.";
+     if (error.status === 401) return "Reconnectez-vous pour continuer.";
+     if (error.status === 403) return "Votre compte ne peut pas effectuer cette action.";
++    if (error.code === "INVALID_FOUNDER_ADMISSION") return "Vérifiez la date d’adhésion et le fuseau IANA.";
++    if (error.code === "MEMBER_ADMISSION_DATE_INVALID") return "La date réelle d’adhésion est invalide.";
++    if (error.code === "MEMBER_ADMISSION_DATE_FUTURE") return "La date d’adhésion ne peut pas être future.";
+     if (error.status === 400) return "Vérifiez les données saisies.";
+     if (error.status === 409) return "La demande est en conflit avec son état actuel. Actualisez la liste.";
+   }
+diff --git a/tests/contribution-publications-browser/browser.mjs b/tests/contribution-publications-browser/browser.mjs
+index b1c5db4..9d0c9c0 100644
+--- a/tests/contribution-publications-browser/browser.mjs
++++ b/tests/contribution-publications-browser/browser.mjs
+@@ -126,11 +126,11 @@ try {
+ 
+   await login("admin");
+   const member = await api("POST", organizations + "/members", {
+-    firstName: "Awa", lastName: "Synthétique", username: "test-awa", email: "test-awa@example.test",
++    joinedOn: "2024-02-29", firstName: "Awa", lastName: "Synthétique", username: "test-awa", email: "test-awa@example.test",
+   }, 201);
+   const commission = await api("POST", organizations + "/commissions", { name: "Commission synthétique" }, 201);
+   for (let number = 0; number < 10; number++) {
+-    await api("POST", organizations + "/members", { firstName: "Fiche", lastName: "Synthétique " + number,
++    await api("POST", organizations + "/members", { joinedOn: "2024-02-29", firstName: "Fiche", lastName: "Synthétique " + number,
+       username: "suite-" + number, email: "suite-" + number + "@example.test" }, 201);
+   }
+   const delegatedType = await api("POST", organizations + "/contribution-types", { name: "Type délégué", description: null }, 201);
+diff --git a/tests/contribution-publications-r1-browser/browser.mjs b/tests/contribution-publications-r1-browser/browser.mjs
+index 7c90aec..44e77d0 100644
+--- a/tests/contribution-publications-r1-browser/browser.mjs
++++ b/tests/contribution-publications-r1-browser/browser.mjs
+@@ -265,7 +265,7 @@ try {
+     await goVerify();
+     await wait("Commissions affichées", async () => { const summary = await labels(); return commissions.every(item => summary.includes(item.name)); });
+     verified("LIB04"); verified("LIB05");
+-    const member = await api("POST", root + "/members", { firstName: "Mame", lastName: "Recette",
++    const member = await api("POST", root + "/members", { joinedOn: "2024-02-29", firstName: "Mame", lastName: "Recette",
+       username: "mame-r1", email: "mame-r1@example.test" }, 201);
+     const individual = await target(commissionDraft, { mode: "INDIVIDUAL", ids: [member.id] });
+     await view(individual);
+diff --git a/tests/member-admission-browser/browser.mjs b/tests/member-admission-browser/browser.mjs
+new file mode 100644
+index 0000000..d978e40
+--- /dev/null
++++ b/tests/member-admission-browser/browser.mjs
+@@ -0,0 +1,113 @@
++import assert from "node:assert/strict";
++import { spawn } from "node:child_process";
++import { once } from "node:events";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { waitUntil, connectDebugger } from "./helpers.mjs";
++
++const { legacy, accounts } = JSON.parse(readFileSync("fixtures.json", "utf8"));
++const profile = mkdtempSync(join(process.cwd(), "chrome-"));
++const origin = "http://localhost:18472";
++const chrome = spawn(process.env.IKBS_TEST_CHROME, [
++  "--headless=new", "--disable-gpu", "--use-mock-keychain", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
++  "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
++  "--disable-component-update", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1", "about:blank",
++], { stdio: "ignore" });
++let cdp;
++const exited = once(chrome, "exit");
++const watchdog = setTimeout(() => { chrome.kill(); }, 180_000).unref();
++try {
++  const port = await waitUntil(() => readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0], "Démarrage Chrome");
++  const opened = await fetch("http://127.0.0.1:" + port + "/json/new?" + encodeURIComponent(origin + "/login"), { method: "PUT" });
++  assert.ok(opened.ok, "Ouverture de l’onglet de recette impossible");
++  const target = await opened.json();
++  assert.ok(target, "Onglet de recette absent");
++  cdp = await connectDebugger(target.webSocketDebuggerUrl);
++  await cdp.send("Page.enable");
++  await cdp.send("Runtime.enable");
++  await cdp.send("Network.enable");
++  cdp.onEvent(({ method, params }) => {
++    if (method === "Page.javascriptDialogOpening" && params.type === "beforeunload") void cdp.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
++  });
++
++  const publicationRequests = [];
++  cdp.onEvent((event) => {
++    if (event.method === "Network.requestWillBeSent" && event.params.request.method === "POST" &&
++      event.params.request.url.endsWith("/publications")) publicationRequests.push(event.params.request.url);
++  });
++  const evaluate = async (expression) => {
++    const result = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
++    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
++    return result.result.value;
++  };
++  const wait = (label, check = () => evaluate("document.body?.innerText.includes(" + JSON.stringify(label) + ")")) =>
++    waitUntil(check, label, 30);
++  const click = label => wait("Bouton " + label, () => evaluate(`(() => { const button = [...document.querySelectorAll("button")].find(b => b.innerText.trim()===${JSON.stringify(label)} && !b.disabled); if (!button) return false; button.click(); return true; })()`));
++  const visit = async (path) => {
++    await cdp.send("Page.navigate", { url: origin + path });
++    await wait("Navigation " + path, () => evaluate("location.pathname===" + JSON.stringify(path) + "&&document.readyState==='complete'"));
++  };
++  const api = async (method, path, payload, status, csrf = true) => {
++    const [code, body] = await evaluate(`(async () => {
++      const response = await fetch(${JSON.stringify(path)}, {
++        method:${JSON.stringify(method)},credentials:"same-origin",headers:{...(${csrf}&&{"X-IKBS-Request":"1"}),...(${payload !== undefined}&&{"Content-Type":"application/json"})},
++        body:${JSON.stringify(JSON.stringify(payload))}
++      });
++      return [response.status,await response.json().catch(()=>null)];
++    })()`);
++    assert.equal(code, status, path + ": " + body?.error);
++    return body;
++  };
++  const login = async (name) => {
++    await visit("/login");
++    await api("POST", "/api/v1/auth/login", { identifier: accounts[name].email, password: accounts[name].password }, 200);
++  };
++  const text = (value) => wait(value);
++  const fill = async (selector, value) => {
++    await wait("Champ " + selector, () => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`));
++    await evaluate(`(() => { const field=document.querySelector(${JSON.stringify(selector)});
++      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,${JSON.stringify(value)});
++      field.dispatchEvent(new Event("input",{bubbles:true})); field.dispatchEvent(new Event("change",{bubbles:true})); })()`);
++  };
++  await login("admin");
++  await visit("/espace/A4400001/membres/" + legacy);
++  await text("Non renseignée");
++  await visit("/espace/A4400001/membres");
++  await click("Ajouter un membre");
++  for (const [name, value] of Object.entries({ firstName:"Membre", lastName:"Recette", email:"membre-recette@example.test", username:"membre.recette", joinedOn:"2024-02-29" })) {
++    await fill('input[name="'+name+'"]', value);
++  }
++  await click("Enregistrer");
++  await text("29/02/2024");
++  const memberCapture = await cdp.send("Page.captureScreenshot", { format: "png" });
++  writeFileSync("fiche-adhesion.png", Buffer.from(memberCapture.data, "base64"));
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await login("reviewer");
++  await visit("/dash/demandes");
++  await click("DEM-2026-900001");
++  await click("Approuver");
++  await text("Informations d’adhésion du fondateur");
++  await fill('input[name="founderJoinedOn"]', "2024-02-29");
++  await fill('input[name="organizationTimeZone"]', "Africa/Dakar");
++  await click("Confirmer l’approbation");
++  await text("Demande approuvée");
++  const approvals = await api("GET", "/api/v1/membership-requests?page=1&limit=10", undefined, 200);
++  const approved = approvals.data.find(item => item.reference === "DEM-2026-900001");
++  assert.equal(approved.status, "APPROVED");
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await login("founder");
++  const orgPath = "/api/v1/organizations/" + approved.organizationId;
++  const settings = await api("GET", orgPath + "/settings", undefined, 200);
++  assert.equal(settings.timeZone, "Africa/Dakar");
++  const list = await api("GET", orgPath + "/members", undefined, 200);
++  assert.equal(list.total, 1);
++  const member = await api("GET", orgPath + "/members/" + list.items[0].id, undefined, 200);
++  assert.equal(member.joinedOn, "2024-02-29");
++  console.log("Chrome : ancienne fiche, création membre, date civile, approbation, calendrier et fondateur vérifiés.");
++} finally {
++  clearTimeout(watchdog);
++  cdp?.close();
++  chrome.kill();
++  await exited;
++  rmSync(profile, { recursive: true, force: true });
++}
+diff --git a/tests/member-admission-browser/fastify.ts.fixture b/tests/member-admission-browser/fastify.ts.fixture
+new file mode 100644
+index 0000000..74c11e3
+--- /dev/null
++++ b/tests/member-admission-browser/fastify.ts.fixture
+@@ -0,0 +1,109 @@
++import { MembershipRequest } from "./src/modules/membership-requests/domain/entities/membership-request";
++import { MembershipRequestId } from "./src/modules/membership-requests/domain/value-objects/membership-request-id";
++import { MembershipRequestReference } from "./src/modules/membership-requests/domain/value-objects/membership-request-reference";
++import { FirebaseMembershipRequestRepository } from "./src/modules/membership-requests/infrastructure/repositories/firebase-membership-request.repository";
++import { Member } from "./src/modules/members/domain/entities/member";
++import { MemberId } from "./src/modules/members/domain/value-objects/member-id";
++import { MemberCode } from "./src/modules/members/domain/value-objects/member-code";
++import { MemberUsername } from "./src/modules/members/domain/value-objects/member-username";
++import assert from "node:assert/strict";
++import { randomUUID } from "node:crypto";
++import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { getApp } from "firebase-admin/app";
++import { getAuth } from "firebase-admin/auth";
++import { buildApp } from "./src/app/app";
++import { getFirebaseFirestore } from "./src/config/firebase";
++import { FirebaseAuthStore } from "./src/modules/auth/infrastructure/auth-store";
++import { StoredIdentities } from "./src/modules/auth/infrastructure/auth-repositories";
++import { StoredAuthorization } from "./src/modules/authorization/infrastructure/authorization-store";
++import type { LocalPermission } from "./src/modules/authorization/domain/policy";
++import { Organization } from "./src/modules/organizations/domain/entities/organization";
++import { OrganizationCode } from "./src/modules/organizations/domain/value-objects/organization-code";
++import { OrganizationId } from "./src/modules/organizations/domain/value-objects/organization-id";
++import { FirebaseOrganizationRepository } from "./src/modules/organizations/infrastructure/repositories/firebase-organization.repository";
++import { OrganizationSettings } from "./src/modules/organization-settings/application/organization-settings";
++import { MemberCategories } from "./src/modules/member-categories/application/categories";
++import { FirebaseMemberRepository } from "./src/modules/members/infrastructure/repositories/firebase-member.repository";
++import { ContributionTypes } from "./src/modules/contributions/application/contribution-types";
++import { FirebaseCategoryStore } from "./src/modules/member-categories/infrastructure/category-stores";
++import { firebaseTransaction } from "./src/shared/infrastructure/firebase-transaction";
++
++async function main() {
++  assert.equal(process.env.NODE_ENV, "test");
++  assert.equal(process.env.FIREBASE_PROJECT_ID, "demo-ikbs-l1a");
++  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:18082");
++  assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, "127.0.0.1:19098");
++  assert.ok(!Object.keys(process.env).some((key) => /FIREBASE_(CLIENT_EMAIL|PRIVATE_KEY|AUTH_API_KEY|CONFIG|TOKEN)|GOOGLE_APPLICATION|EMAIL_/i.test(key)));
++  assert.equal(process.env.IKBS_DEV_BOOTSTRAP_SUPER_ADMIN, "0");
++  assert.equal(process.env.IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN, "0");
++  const testClock = { now: () => existsSync("clock.txt") ? new Date(readFileSync("clock.txt", "utf8")) : new Date("2027-01-15T12:00:00Z") };
++  const app = buildApp({ categoryClock: testClock });
++  const firestore = getFirebaseFirestore();
++  const store = new FirebaseAuthStore(firestore);
++  const identities = new StoredIdentities(store);
++  const grants = new StoredAuthorization(store);
++  const repo = new FirebaseOrganizationRepository();
++  const now = new Date();
++  const createOrganization = async (raw: string, name: string) => {
++    const id = OrganizationId.create(randomUUID());
++    const code = OrganizationCode.create(raw);
++    assert.equal(await repo.findByCode(code), null);
++    await repo.save(Organization.create({ id, code, name, status: "ACTIVE", createdAt: now, updatedAt: now }));
++    return id.toString();
++  };
++  const org = await createOrganization("A4400001", "Configuration Dakar");
++  const euros = await createOrganization("A4400002", "Configuration Euro");
++  const missing = await createOrganization("A4400003", "Paramètres à compléter");
++  const locked = await createOrganization("A4400004", "Configuration secondaire");
++  const scopes = [org, euros, missing, locked];
++  const classifications = new FirebaseCategoryStore();
++  const clock = { now: () => now };
++  const settings = new OrganizationSettings(new FirebaseCategoryStore("ikbs_organization_settings_v1"), classifications, clock);
++  const types = new ContributionTypes(classifications, clock);
++  const categories = new MemberCategories(classifications, settings, clock, scope => new FirebaseMemberRepository(scope));
++  await firebaseTransaction(firestore, () => settings.change(org, 0, { currencyCode: "XOF", timeZone: "Africa/Dakar" }, null, "MIGRATION"));
++  await firebaseTransaction(firestore, () => settings.change(euros, 0, { currencyCode: "EUR", timeZone: "Europe/Paris" }, null, "MIGRATION"));
++  const references = await Promise.all(scopes.map((scope, index) =>
++    firebaseTransaction(firestore, () => types.create(scope, { name: ["Cotisation locale", "Cotisation euro", "Cotisation sans paramètres", "Cotisation secondaire"][index], description: null }, "synthetic-fixture"))));
++  const former = await firebaseTransaction(firestore, () => types.create(org, { name: "Ancien type", description: null }, "synthetic-fixture"));
++  await firebaseTransaction(firestore, () => types.change(org, former.id, former.version, "ARCHIVED", "synthetic-fixture"));
++  const members = [];
++  for (const name of ["Catégorie solidaire", "Catégorie solidaire", "Catégorie historique"]) {
++    members.push(await firebaseTransaction(firestore, () => categories.create(org, { name, description: null })));
++  }
++  await firebaseTransaction(firestore, () => categories.update(org, members[2].id, members[2].version, "ARCHIVED"));
++  const adminAuth = getAuth(getApp("ikbs-firestore-test"));
++  const accounts: Record<string, { email: string; password: string }> = {};
++  for (const name of ["admin", "reader", "denied", "reviewer", "founder"]) {
++    const id = randomUUID(), email = name + "@example.test", password = randomUUID();
++    await adminAuth.createUser({ uid: id, email, password });
++    await identities.register({ id, subject: id, issuer: "https://securetoken.google.com/demo-ikbs-l1a", email, username: null,
++      memberId: null, epoch: 0, enabled: true, displayName: "Recette " + name });
++    const permissions: LocalPermission[] = ["organization.read"];
++    if (name === "admin") permissions.push("members.lifecycle");
++
++    if (name !== "denied") permissions.push("contributions.configurations.read");
++    if (["editor", "publisher", "lifecycle"].includes(name)) permissions.push("contributions.configurations.manage");
++    if (name === "publisher") permissions.push("contributions.configurations.publish");
++    if (name === "lifecycle") permissions.push("contributions.configurations.lifecycle");
++    await grants.replace(id, { platformRole: name === "reviewer" ? "SUPER_ADMIN" : null, globalPermissions: [], memberships: [
++      { organizationId: org, role: name === "admin" ? "ORGANIZATION_ADMIN" : "MEMBER", active: true, permissions },
++      ...(name === "admin" ? scopes.slice(1).map(organizationId => ({ organizationId, role: "ORGANIZATION_ADMIN" as const, active: true, permissions: [] })) : []),
++    ] });
++    accounts[name] = { email, password };
++    if (name === "founder") {
++      await new FirebaseMembershipRequestRepository().save(MembershipRequest.create({
++        id: MembershipRequestId.create(randomUUID()), reference: MembershipRequestReference.create("DEM-2026-900001"),
++        firstName: "Awa", lastName: "Fondatrice", email, applicantId: id,
++        organizationName: "Fondation synthétique", organizationObjective: "Recette locale du parcours fondateur.",
++      }));
++    }
++  }
++  const legacy = Member.create({ id: MemberId.create(), code: MemberCode.create("MBR-2026-900001"),
++    firstName: "Fiche", lastName: "Historique", username: MemberUsername.create("fiche.historique"),
++    email: "historique@example.test" });
++  await new FirebaseMemberRepository(OrganizationId.create(org)).save(legacy);
++  await app.listen({ host: "127.0.0.1", port: 18471 });
++  writeFileSync("fixtures.json", JSON.stringify({ org, missing, legacy: legacy.id.getValue(), accounts }), { mode: 0o600 });
++}
++void main().catch((error) => { console.error(error); process.exitCode = 1; });
+diff --git a/tests/member-admission-browser/firestore-fixture.mjs b/tests/member-admission-browser/firestore-fixture.mjs
+new file mode 100644
+index 0000000..b5d7b5d
+--- /dev/null
++++ b/tests/member-admission-browser/firestore-fixture.mjs
+@@ -0,0 +1 @@
++// Le lanceur partagé embarque ce fichier pour tous ses scénarios.
+diff --git a/tests/member-admission-browser/run.sh b/tests/member-admission-browser/run.sh
+new file mode 100644
+index 0000000..6e29728
+--- /dev/null
++++ b/tests/member-admission-browser/run.sh
+@@ -0,0 +1,6 @@
++#!/bin/bash
++set -euo pipefail
++folder=$(cd "$(dirname "$0")" && pwd)
++: "${IKBS_TEST_BACKEND:?Chemin de la copie backend qualifiée requis}"
++export IKBS_BROWSER_SCENARIO_DIR="$folder"
++exec bash "$folder/../organization-settings-browser/run.sh" "${1:---manual}"

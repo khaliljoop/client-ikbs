@@ -1,0 +1,11 @@
+api-ikbs 8d589fa061b9162f0384d2730d9b0b40c5a3578af619d4045ebb72cb30aee6db
+Image sha256:f3ca817971b73f748fb6fb03d74ca4532339b4e68829c09b2d1750d88f06c9e4
+Démarrage UTC 2026-12-10T20:54:21.584129222Z. PID conteneur 13925.
+Compose standard et /tmp/ikbs-r3.WXyCOX/safe-bootstrap.yml
+Réseau api_ikbs_default. Volume api_ikbs_node_modules.
+Montages /app/src, /app/package-lock.json, /app/package.json, /app/tsconfig.json.
+Projet demo-ikbs-l1a. Auth host.docker.internal:19099. Firestore host.docker.internal:18081.
+Bootstrap super-admin 0. Bootstrap organisation 0.
+Next worker PID 68940, parent 68939, port 3000 IPv6.
+Auth PID 9585 et Firestore PID 9670. Ports 19099 et 18081, boucle locale.
+Fastify HTTP 200 et Next HTTP 200. Relais anonyme HTTP 401.

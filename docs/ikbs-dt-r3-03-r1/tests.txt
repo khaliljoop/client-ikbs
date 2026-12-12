@@ -1,0 +1,53 @@
+
+a-memory
+ Test Files  55 passed | 2 skipped (57)
+      Tests  297 passed | 23 skipped (320)
+
+a-emulator
+Calendar migration refused: Invalid configuration, target or operation.
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+Calendar migration refused: Invalid configuration, target or operation.
+ Test Files  1 failed | 62 passed (63)
+      Tests  1 failed | 357 passed (358)
+
+b-memory
+ Test Files  56 passed | 2 skipped (58)
+      Tests  307 passed | 23 skipped (330)
+
+b-emulator
+Calendar migration refused: Invalid configuration, target or operation.
+ FAIL  tests/integration/commissions/commission.http.test.ts > secures and versions the private commission register, including concurrent mutations
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+Calendar migration refused: Invalid configuration, target or operation.
+ Test Files  2 failed | 62 passed (64)
+      Tests  2 failed | 366 passed (368)
+
+b-emulator-retry
+Calendar migration refused: Invalid configuration, target or operation.
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+Calendar migration refused: Invalid configuration, target or operation.
+ Test Files  1 failed | 63 passed (64)
+      Tests  1 failed | 367 passed (368)
+
+Frontend Node
+ℹ tests 32
+ℹ pass 31
+ℹ fail 0
+ℹ skipped 1
+
+Contrôle statique (code de sortie)
+a 0
+b 0
+frontend 0
+
+ESLint sources et tests
+base 0
+a 0
+b 0
+
+ESLint dépôt complet, erreur historique sur observation-rbac.cjs
+a 2
+b 2
+base 2
+
+B premier passage, POST commissions : gRPC 3 INVALID_ARGUMENT: Transaction is invalid or closed.

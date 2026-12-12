@@ -265,7 +265,7 @@ try {
     await goVerify();
     await wait("Commissions affichées", async () => { const summary = await labels(); return commissions.every(item => summary.includes(item.name)); });
     verified("LIB04"); verified("LIB05");
-    const member = await api("POST", root + "/members", { firstName: "Mame", lastName: "Recette",
+    const member = await api("POST", root + "/members", { joinedOn: "2024-02-29", firstName: "Mame", lastName: "Recette",
       username: "mame-r1", email: "mame-r1@example.test" }, 201);
     const individual = await target(commissionDraft, { mode: "INDIVIDUAL", ids: [member.id] });
     await view(individual);

@@ -1,0 +1,97 @@
+Reference	Test	Etat
+REF	Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout	skipped
+REF	uses a relative same-origin login with JSON and the mutation protection header	passed
+REF	preserves 400, 401, 403, 429 and 503, including Fastify codes	passed
+REF	me keeps expiration distinct from server failure, logout accepts an empty 204	passed
+REF	server cookie headers are isolated per call and never forwarded on a redirect	passed
+REF	return locations are allowlisted internal pages	passed
+REF	post-login routes use actual global and local capabilities	passed
+REF	requested workspace is allowed only if represented by the profile	passed
+REF	a removed or unreadable membership grants neither access nor edit	passed
+REF	the roles menu follows server capabilities in the selected organization	passed
+REF	uses the catalogue routes with scoped URLs, strict bodies and the version shown	passed
+REF	reports a catalogue conflict without repeating the mutation	passed
+REF	converts exact minor units using currency precision and the backend ceiling	passed
+REF	matches integrated frequency values and conditional bounds	passed
+REF	uses all eight Fastify routes with inclusive civil dates, distinct versions and protected mutations	passed
+REF	targeting accepts four exclusive modes, deduplicates across pages and stops at 100	passed
+REF	uses publication rights independently of preview, immutable frequency and server window states	passed
+REF	publication routes send exact versions, actions and cursor without extra writes	passed
+REF	keeps backend conflicts explicit and never retries a refused publication	passed
+REF	uses scoped Fastify endpoints and sends optimistic versions only for edit and archive	passed
+REF	detects no-op edits, trims fields and leaves normalization to Fastify	passed
+REF	presents safe distinct messages for duplicates, state, versions and transport errors	passed
+REF	uses organization-scoped category and assignment contracts, including distinct cursors and optimistic versions	passed
+REF	keeps backend spelling, skips no-op edits and distinguishes calendar and optimistic conflicts	passed
+REF	uses scoped UUID requests, no-store, cursor and the existing CSRF header	passed
+REF	sends only explicit changed values and preserves a locked currency	passed
+REF	distinguishes stale versions, financial lock and calendar regression without raw error exposure	passed
+REF	reports the saved fields and ignores an equivalent IANA timezone	passed
+REF	uses Fastify routes for role definitions and delegable permissions	passed
+REF	reports access errors and a role still in use	passed
+REF	paginates active memberships and uses identityId for assignment requests	passed
+REF	keeps Fastify's refusal of self-assignment visible	passed
+A	Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout	skipped
+A	uses a relative same-origin login with JSON and the mutation protection header	passed
+A	preserves 400, 401, 403, 429 and 503, including Fastify codes	passed
+A	me keeps expiration distinct from server failure, logout accepts an empty 204	passed
+A	server cookie headers are isolated per call and never forwarded on a redirect	passed
+A	return locations are allowlisted internal pages	passed
+A	post-login routes use actual global and local capabilities	passed
+A	requested workspace is allowed only if represented by the profile	passed
+A	a removed or unreadable membership grants neither access nor edit	passed
+A	the roles menu follows server capabilities in the selected organization	passed
+A	uses the catalogue routes with scoped URLs, strict bodies and the version shown	passed
+A	reports a catalogue conflict without repeating the mutation	passed
+A	converts exact minor units using currency precision and the backend ceiling	passed
+A	matches integrated frequency values and conditional bounds	passed
+A	uses all eight Fastify routes with inclusive civil dates, distinct versions and protected mutations	passed
+A	targeting accepts four exclusive modes, deduplicates across pages and stops at 100	passed
+A	uses publication rights independently of preview, immutable frequency and server window states	passed
+A	publication routes send exact versions, actions and cursor without extra writes	passed
+A	keeps backend conflicts explicit and never retries a refused publication	passed
+A	uses scoped Fastify endpoints and sends optimistic versions only for edit and archive	passed
+A	detects no-op edits, trims fields and leaves normalization to Fastify	passed
+A	presents safe distinct messages for duplicates, state, versions and transport errors	passed
+A	uses organization-scoped category and assignment contracts, including distinct cursors and optimistic versions	passed
+A	keeps backend spelling, skips no-op edits and distinguishes calendar and optimistic conflicts	passed
+A	uses scoped UUID requests, no-store, cursor and the existing CSRF header	passed
+A	sends only explicit changed values and preserves a locked currency	passed
+A	distinguishes stale versions, financial lock and calendar regression without raw error exposure	passed
+A	reports the saved fields and ignores an equivalent IANA timezone	passed
+A	uses Fastify routes for role definitions and delegable permissions	passed
+A	reports access errors and a role still in use	passed
+A	paginates active memberships and uses identityId for assignment requests	passed
+A	keeps Fastify's refusal of self-assignment visible	passed
+B	Chrome HTTPS exercises login, SSR isolation, public discovery, CRUD and logout	skipped
+B	uses a relative same-origin login with JSON and the mutation protection header	passed
+B	preserves 400, 401, 403, 429 and 503, including Fastify codes	passed
+B	me keeps expiration distinct from server failure, logout accepts an empty 204	passed
+B	server cookie headers are isolated per call and never forwarded on a redirect	passed
+B	return locations are allowlisted internal pages	passed
+B	post-login routes use actual global and local capabilities	passed
+B	requested workspace is allowed only if represented by the profile	passed
+B	a removed or unreadable membership grants neither access nor edit	passed
+B	the roles menu follows server capabilities in the selected organization	passed
+B	uses the catalogue routes with scoped URLs, strict bodies and the version shown	passed
+B	reports a catalogue conflict without repeating the mutation	passed
+B	converts exact minor units using currency precision and the backend ceiling	passed
+B	matches integrated frequency values and conditional bounds	passed
+B	uses all eight Fastify routes with inclusive civil dates, distinct versions and protected mutations	passed
+B	targeting accepts four exclusive modes, deduplicates across pages and stops at 100	passed
+B	uses publication rights independently of preview, immutable frequency and server window states	passed
+B	publication routes send exact versions, actions and cursor without extra writes	passed
+B	keeps backend conflicts explicit and never retries a refused publication	passed
+B	uses scoped Fastify endpoints and sends optimistic versions only for edit and archive	passed
+B	detects no-op edits, trims fields and leaves normalization to Fastify	passed
+B	presents safe distinct messages for duplicates, state, versions and transport errors	passed
+B	uses organization-scoped category and assignment contracts, including distinct cursors and optimistic versions	passed
+B	keeps backend spelling, skips no-op edits and distinguishes calendar and optimistic conflicts	passed
+B	uses scoped UUID requests, no-store, cursor and the existing CSRF header	passed
+B	sends only explicit changed values and preserves a locked currency	passed
+B	distinguishes stale versions, financial lock and calendar regression without raw error exposure	passed
+B	reports the saved fields and ignores an equivalent IANA timezone	passed
+B	uses Fastify routes for role definitions and delegable permissions	passed
+B	reports access errors and a role still in use	passed
+B	paginates active memberships and uses identityId for assignment requests	passed
+B	keeps Fastify's refusal of self-assignment visible	passed

@@ -1,0 +1,207 @@
+{
+  "proof": [
+    {
+      "frequency": "DAILY",
+      "startDate": "2027-01-17",
+      "endDate": null,
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 0
+      },
+      "mode": "FIXED",
+      "targetingMode": "ALL_MEMBERS",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "D:2027-01-17",
+        "nominalStartDate": "2027-01-17",
+        "nominalEndDateExclusive": "2027-01-18",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-01-18",
+        "partialStart": false,
+        "partialEnd": false,
+        "dueDate": "2027-01-17",
+        "clamps": []
+      }
+    },
+    {
+      "frequency": "WEEKLY",
+      "startDate": "2027-01-17",
+      "endDate": "2027-12-30",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 7
+      },
+      "mode": "FREE",
+      "targetingMode": "INDIVIDUAL",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "W:2027-W02",
+        "nominalStartDate": "2027-01-11",
+        "nominalEndDateExclusive": "2027-01-18",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-01-18",
+        "partialStart": true,
+        "partialEnd": false,
+        "dueDate": "2027-01-17",
+        "clamps": []
+      }
+    },
+    {
+      "frequency": "MONTHLY",
+      "startDate": "2027-01-17",
+      "endDate": "2027-12-30",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 31
+      },
+      "mode": "BY_CATEGORY",
+      "targetingMode": "BY_CATEGORY",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "M:2027-01",
+        "nominalStartDate": "2027-01-01",
+        "nominalEndDateExclusive": "2027-02-01",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-02-01",
+        "partialStart": true,
+        "partialEnd": false,
+        "dueDate": "2027-01-31",
+        "clamps": []
+      }
+    },
+    {
+      "frequency": "QUARTERLY",
+      "startDate": "2027-01-17",
+      "endDate": "2027-12-30",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 31,
+        "monthInPeriod": 3
+      },
+      "mode": "FIXED",
+      "targetingMode": "BY_COMMISSION",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "Q:2027-Q1",
+        "nominalStartDate": "2027-01-01",
+        "nominalEndDateExclusive": "2027-04-01",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-04-01",
+        "partialStart": true,
+        "partialEnd": false,
+        "dueDate": "2027-03-31",
+        "clamps": []
+      }
+    },
+    {
+      "frequency": "SEMI_ANNUAL",
+      "startDate": "2027-01-17",
+      "endDate": "2027-12-30",
+      "rule": {
+        "kind": "PERIOD_END"
+      },
+      "mode": "FIXED",
+      "targetingMode": "ALL_MEMBERS",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "S:2027-S1",
+        "nominalStartDate": "2027-01-01",
+        "nominalEndDateExclusive": "2027-07-01",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-07-01",
+        "partialStart": true,
+        "partialEnd": false,
+        "dueDate": "2027-06-30",
+        "clamps": []
+      }
+    },
+    {
+      "frequency": "ANNUAL",
+      "startDate": "2027-01-17",
+      "endDate": "2027-12-30",
+      "rule": {
+        "kind": "CALENDAR_DAY",
+        "day": 31,
+        "monthInPeriod": 12
+      },
+      "mode": "FIXED",
+      "targetingMode": "ALL_MEMBERS",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "Y:2027",
+        "nominalStartDate": "2027-01-01",
+        "nominalEndDateExclusive": "2028-01-01",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-12-31",
+        "partialStart": true,
+        "partialEnd": true,
+        "dueDate": "2027-12-31",
+        "clamps": []
+      }
+    },
+    {
+      "frequency": "ONE_TIME",
+      "startDate": "2027-01-17",
+      "endDate": null,
+      "rule": {
+        "kind": "DAYS_AFTER_EFFECTIVE_START",
+        "days": 7
+      },
+      "mode": "FIXED",
+      "targetingMode": "ALL_MEMBERS",
+      "status": 201,
+      "state": "APPLYING",
+      "calendar": {
+        "occurrenceKey": "O:ONE",
+        "nominalStartDate": "2027-01-17",
+        "nominalEndDateExclusive": "2027-01-18",
+        "effectiveStartDate": "2027-01-17",
+        "effectiveEndDateExclusive": "2027-01-18",
+        "partialStart": false,
+        "partialEnd": false,
+        "dueDate": "2027-01-24",
+        "clamps": []
+      }
+    }
+  ],
+  "grouped": {
+    "ikbs_contributions_v1/metadata": 3,
+    "ikbs_organization_settings_v1/settings": 1,
+    "ikbs_organization_settings_v1/settings_guards": 2,
+    "_counters": 1,
+    "ikbs_commissions_v1/codes": 2,
+    "ikbs_commissions_v1/commissions": 2,
+    "ikbs_commissions_v1/commissions/open_participations": 2,
+    "ikbs_commissions_v1/commissions/participations": 2,
+    "ikbs_commissions_v1/metadata": 1,
+    "ikbs_contributions_v1/assignment_events": 4,
+    "ikbs_contributions_v1/assignment_heads": 1,
+    "ikbs_contributions_v1/assignments": 3,
+    "ikbs_contributions_v1/categories": 1,
+    "ikbs_contributions_v1/category_codes": 1,
+    "ikbs_contributions_v1/category_usage": 2,
+    "ikbs_contributions_v1/configuration_codes": 7,
+    "ikbs_contributions_v1/configuration_revisions": 7,
+    "ikbs_contributions_v1/configurations": 7,
+    "ikbs_contributions_v1/publication_events": 7,
+    "ikbs_contributions_v1/publication_guards": 7,
+    "ikbs_contributions_v1/publication_reservations": 7,
+    "ikbs_contributions_v1/publication_revisions": 7,
+    "ikbs_contributions_v1/publication_windows": 7,
+    "ikbs_contributions_v1/type_codes": 7,
+    "ikbs_contributions_v1/type_names": 7,
+    "ikbs_contributions_v1/types": 7,
+    "ikbs_login_limits_v2": 2,
+    "ikbs_organization_settings_v1/settings_events": 2,
+    "ikbs_sessions_v2": 1,
+    "service/members": 2
+  },
+  "before": 60,
+  "after": 168
+}

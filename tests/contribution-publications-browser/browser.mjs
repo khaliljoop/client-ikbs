@@ -126,11 +126,11 @@ try {
 
   await login("admin");
   const member = await api("POST", organizations + "/members", {
-    firstName: "Awa", lastName: "Synthétique", username: "test-awa", email: "test-awa@example.test",
+    joinedOn: "2024-02-29", firstName: "Awa", lastName: "Synthétique", username: "test-awa", email: "test-awa@example.test",
   }, 201);
   const commission = await api("POST", organizations + "/commissions", { name: "Commission synthétique" }, 201);
   for (let number = 0; number < 10; number++) {
-    await api("POST", organizations + "/members", { firstName: "Fiche", lastName: "Synthétique " + number,
+    await api("POST", organizations + "/members", { joinedOn: "2024-02-29", firstName: "Fiche", lastName: "Synthétique " + number,
       username: "suite-" + number, email: "suite-" + number + "@example.test" }, 201);
   }
   const delegatedType = await api("POST", organizations + "/contribution-types", { name: "Type délégué", description: null }, 201);

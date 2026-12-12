@@ -1,5 +1,6 @@
 "use client";
 
+import { organizationTimeZones } from "./presentation";
 import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
 import type { FormEvent } from "react";
 import Button from "@/components/ui/Button";
@@ -22,8 +23,7 @@ export function SettingsForm({ settings, input, currencies, canManage, busy, can
   const CurrencyLockIcon = settings.currencyLocked ? LockKeyhole : LockKeyholeOpen;
   const currencyEditable = canManage && !settings.currencyLocked;
   const incomplete = !settings.currencyCode || !settings.timeZone;
-  const zones = Array.from(new Set(["UTC", "Africa/Dakar", "Africa/Abidjan", "Africa/Conakry", "Africa/Kinshasa",
-    "Europe/Paris", ...(Intl.supportedValuesOf?.("timeZone") ?? [])])).sort();
+  const zones = organizationTimeZones();
 
   return <form onSubmit={save} className="space-y-5">
     {incomplete && <p className="rounded-lg border border-ikbs-border p-3 text-sm text-ikbs-muted">

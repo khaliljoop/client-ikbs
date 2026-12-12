@@ -1,0 +1,7 @@
+# F03-B1a-3 — Transition vers la suspension
+
+L’historique isolé prévoit des événements UTC ordonnés, un état courant transactionnel et une couverture explicite. Qualifier la suspension et la levée par les mêmes ports, sans mutation implicite d’identité, session ou appartenance. Définir les motifs requis, l’autorité de transition et l’effet sur les fonctions et participations déjà couvertes par F02.
+
+B1a-4 doit établir un point de couverture par preuve pour les anciennes fiches. B1a-5 doit ajouter des corrections traçables. Les interfaces d’aperçu d’initialisation et de correction peuvent être étudiées en parallèle, sous réserve d’un même modèle de couverture et d’audit. B1a-6 qualifie les invariants, la concurrence et les preuves. B1b met ensuite en œuvre le résolveur historique. Les contrats et écrans B1c/B2a peuvent être préparés avec des fixtures isolées après définition des DTO backend. Le calcul, la génération et la persistance financière restent du ressort de Fastify. DT-R3-02 doit être levée avant toute génération réelle.
+
+Après B1c et B2a, regrouper le travail de génération et de rattrapage B1d/B2b lorsque le contrat d’obligation est stabilisé. Réserver la qualification des transactions et l’activation à B1e-TX/B1e. Les tests de B1a-2-R1 couvrent plusieurs transitions au même instant et la révocation avant la transaction. Ajouter une preuve d’interleaving et une lecture cohérente du journal avant d’utiliser ses intervalles comme entrée d’éligibilité.

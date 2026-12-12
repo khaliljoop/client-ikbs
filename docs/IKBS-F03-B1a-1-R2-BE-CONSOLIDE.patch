@@ -1,0 +1,1196 @@
+diff --git a/src/app/app.ts b/src/app/app.ts
+index ce6dc16..6a65d77 100644
+--- a/src/app/app.ts
++++ b/src/app/app.ts
+@@ -114,7 +114,7 @@ export function buildApp(options: { auth?: AuthService; authorization?: (organiz
+   const types = new ContributionTypes(classifications, clock);
+   const categories = new MemberCategories(classifications, options.organizationCalendar ?? settings, clock, memberRepository);
+   const retryCategory = membersInFirestore ? retryClosedEmulatorTransaction : undefined;
+-  const container = createContainer(roleRepository, options.auth, options.authorization, memberRepository, memberCodeGenerator);
++  const container = createContainer(roleRepository, options.auth, options.authorization, memberRepository, memberCodeGenerator, settings, clock);
+   const participationRepository = options.participationRepository ??
+     (membersInFirestore ? new FirebaseParticipationRepository() : new MemoryParticipationRepository());
+   const participations = new CommissionParticipations(new CommissionRegister(commissionRepository), participationRepository, memberRepository);
+@@ -160,7 +160,7 @@ export function buildApp(options: { auth?: AuthService; authorization?: (organiz
+         container.organizations
+           .deleteOrganizationController,
+       );
+-      memberRoutes(instance, memberRepository, memberCodeGenerator, categories, retryCategory);
++      memberRoutes(instance, memberRepository, memberCodeGenerator, options.organizationCalendar ?? settings, clock, categories, retryCategory);
+       memberCategoryRoutes(instance, categories, retryCategory);
+       settingsRoutes(instance, settings, retryCategory);
+       const configurations = new ContributionConfigurations(classifications, types, settings, clock);
+diff --git a/src/app/container.ts b/src/app/container.ts
+index 8b1a512..2c3b7cb 100644
+--- a/src/app/container.ts
++++ b/src/app/container.ts
+@@ -1,3 +1,5 @@
++import type { OrganizationSettings } from "../modules/organization-settings/application/organization-settings.js";
++import type { Clock } from "../modules/member-categories/application/calendar.js";
+ import { OrganizationEnrollment } from "../modules/membership-requests/application/organization-enrollment.js";
+ import type { MemberRepository } from "../modules/members/domain/repositories/member.repository.js";
+ import type { MemberCodeGenerator } from "../modules/members/domain/services/member-code-generator.js";
+@@ -83,7 +85,7 @@ import {
+ 
+ import type { OrganizationRoleRepository } from "../modules/authorization/domain/organization-role.js";
+ 
+-export function createContainer(roles: OrganizationRoleRepository, auth: AuthService | undefined = createAuthService(), override?: (organizations: OrganizationScopeReader, roles: OrganizationRoleRepository) => AuthorizationService, members?: (id: OrganizationId) => MemberRepository, memberCodes?: MemberCodeGenerator) {
++export function createContainer(roles: OrganizationRoleRepository, auth: AuthService | undefined = createAuthService(), override?: (organizations: OrganizationScopeReader, roles: OrganizationRoleRepository) => AuthorizationService, members?: (id: OrganizationId) => MemberRepository, memberCodes?: MemberCodeGenerator, settings?: OrganizationSettings, clock?: Clock) {
+   // Repository
+   const organizationRepository =
+     createOrganizationRepository();
+@@ -252,8 +254,8 @@ const rejectMembershipRequestController =
+       organizationScope, firebaseAuthorizationUnit(firestore), roles);
+   }
+ 
+-  const enrollment = authorization && members && memberCodes
+-    ? new OrganizationEnrollment(organizationRepository, organizationCodeGenerator, members, memberCodes, authorization, auth?.approvalAccess)
++  const enrollment = authorization && members && memberCodes && settings && clock
++    ? new OrganizationEnrollment(organizationRepository, organizationCodeGenerator, members, memberCodes, authorization, settings, clock, auth?.approvalAccess)
+     : undefined;
+   const approveMembershipRequestController = new ApproveMembershipRequestController(
+     new ApproveMembershipRequestUseCase(membershipRequestRepository, enrollment?.provision.bind(enrollment), !!auth?.approvalAccess),
+diff --git a/src/modules/members/application/use-cases/create-member.ts b/src/modules/members/application/use-cases/create-member.ts
+index e2ba08e..e2d12b6 100644
+--- a/src/modules/members/application/use-cases/create-member.ts
++++ b/src/modules/members/application/use-cases/create-member.ts
+@@ -1,3 +1,6 @@
++import { civilDate, type Clock, type OrganizationCalendar } from "../../../member-categories/application/calendar.js";
++import { ianaTimeZone } from "../../../organization-settings/domain/settings.js";
++import { declareAdmission } from "../../domain/value-objects/member-admission.js";
+ import {
+     ConflictError,
+   } from "../../../../shared/errors/conflict-error.js";
+@@ -25,6 +28,7 @@ import {
+   } from "../../domain/value-objects/member-username.js";
+   
+   export interface CreateMemberInput {
++    joinedOn: string;
+     firstName: string;
+     lastName: string;
+   
+@@ -52,11 +56,21 @@ import {
+   
+       private readonly codeGenerator:
+         MemberCodeGenerator,
++      private readonly calendar: OrganizationCalendar,
++      private readonly clock: Clock,
+     ) {}
+   
+     async execute(
+       input: CreateMemberInput,
++      organizationId: string,
++      actor: string,
+     ): Promise<Member> {
++      const zone = ianaTimeZone.safeParse(await this.calendar.resolveTimeZone(organizationId));
++      if (!zone.success) {
++        throw new ConflictError("Organization calendar unavailable", "ORGANIZATION_CALENDAR_UNAVAILABLE");
++      }
++      const now = this.clock.now();
++      const admission = declareAdmission(input.joinedOn, civilDate(now, zone.data), zone.data, actor, now);
+       const normalizedEmail =
+         input.email.trim().toLowerCase();
+   
+@@ -107,6 +121,8 @@ import {
+       const member =
+         Member.create({
+           id: MemberId.create(),
++          createdAt: now,
++          admission,
+           code,
+   
+           firstName: input.firstName,
+diff --git a/src/modules/members/domain/entities/member.ts b/src/modules/members/domain/entities/member.ts
+index b9a63a5..65488a5 100644
+--- a/src/modules/members/domain/entities/member.ts
++++ b/src/modules/members/domain/entities/member.ts
+@@ -1,3 +1,4 @@
++import type { MemberAdmission } from "../value-objects/member-admission.js";
+ import {
+     DomainError,
+   } from "../../../../shared/errors/domain-error.js";
+@@ -35,6 +36,8 @@ import {
+   }
+   
+   export interface MemberProps {
++    admission?: MemberAdmission;
++    invalidAdmission?: true;
+     id: MemberId;
+     code: MemberCode;
+   
+@@ -64,6 +67,7 @@ import {
+   }
+   
+   export interface CreateMemberData {
++    admission?: MemberAdmission;
+     id: MemberId;
+     code: MemberCode;
+   
+@@ -206,6 +210,7 @@ import {
+         }),
+   
+         status: "ACTIVE",
++        ...(data.admission && { admission: data.admission }),
+   
+         createdAt: now,
+         updatedAt: now,
+@@ -265,6 +270,15 @@ import {
+       this.changeStatus("SUSPENDED");
+     }
+   
++    public get admissionEvidence(): "DECLARED" | "MISSING" | "INVALID" {
++      if (this.props.invalidAdmission) return "INVALID";
++      return this.props.admission ? "DECLARED" : "MISSING";
++    }
++
++    public get admission(): MemberAdmission | null {
++      return this.props.admission ?? null;
++    }
++
+     public get id(): MemberId {
+       return this.props.id;
+     }
+diff --git a/src/modules/members/domain/value-objects/civil-day-exists.ts b/src/modules/members/domain/value-objects/civil-day-exists.ts
+new file mode 100644
+index 0000000..f5d93fe
+--- /dev/null
++++ b/src/modules/members/domain/value-objects/civil-day-exists.ts
+@@ -0,0 +1,46 @@
++const hour = 3_600_000;
++const day = 24 * hour;
++
++export function civilDayExists(date: string, timeZone: string): boolean {
++  const start = Date.parse(date + "T00:00:00Z");
++  const end = start + day;
++  const formatter = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "longOffset" });
++
++  function offset(instant: number): number {
++    const name = formatter.formatToParts(instant).find((part) => part.type === "timeZoneName")?.value;
++    if (name === "GMT") return 0;
++    const parts = /^GMT([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(name ?? "");
++    if (!parts) throw new Error("Unrecognized IANA time zone offset");
++    const seconds = Number(parts[2]) * 3600 + Number(parts[3]) * 60 + Number(parts[4] ?? 0);
++    return (parts[1] === "-" ? -1 : 1) * seconds * 1000;
++  }
++
++  const midpoint = start + day / 2;
++  const localMidpoint = midpoint + offset(midpoint);
++  if (localMidpoint >= start && localMidpoint < end) return true;
++
++  const intersects = (from: number, to: number, shift: number) => from < to && from + shift < end && to + shift > start;
++
++  // IANA offsets are within one day of UTC. For the runtime's tzdata, distinct
++  // transitions are separated by more than an hour. Bisect offset changes to
++  // retain even a short piece of a civil day beside the transition.
++  let prior = offset(start - day);
++  for (let from = start - day; from < end + day; from += hour) {
++    const to = from + hour;
++    const next = offset(to);
++    if (prior === next) {
++      if (intersects(from, to, prior)) return true;
++    } else {
++      let lower = from;
++      let upper = to;
++      while (upper - lower > 1) {
++        const probe = Math.floor((lower + upper) / 2);
++        if (offset(probe) === prior) lower = probe;
++        else upper = probe;
++      }
++      if (intersects(from, upper, prior) || intersects(upper, to, next)) return true;
++    }
++    prior = next;
++  }
++  return false;
++}
+diff --git a/src/modules/members/domain/value-objects/member-admission.ts b/src/modules/members/domain/value-objects/member-admission.ts
+new file mode 100644
+index 0000000..7a885e6
+--- /dev/null
++++ b/src/modules/members/domain/value-objects/member-admission.ts
+@@ -0,0 +1,31 @@
++import { civilDayExists } from "./civil-day-exists.js";
++import { z } from "zod";
++import { DomainError } from "../../../../shared/errors/domain-error.js";
++
++export const memberAdmissionRecord = z.strictObject({
++  joinedOn: z.iso.date(),
++  timeZone: z.string().min(1),
++  precision: z.literal("CIVIL_DATE"),
++  source: z.literal("AUTHORIZED_DECLARATION"),
++  recordedBy: z.string().min(1),
++  recordedAt: z.iso.datetime(),
++  version: z.literal(1),
++});
++
++export type MemberAdmission = Readonly<z.infer<typeof memberAdmissionRecord>>;
++
++export function declareAdmission(joinedOn: string, today: string, timeZone: string, actor: string, now: Date): MemberAdmission {
++  if (!memberAdmissionRecord.shape.joinedOn.safeParse(joinedOn).success || joinedOn.startsWith("0000-")) {
++    throw new DomainError("Invalid civil admission date", "MEMBER_ADMISSION_DATE_INVALID");
++  }
++  if (!civilDayExists(joinedOn, timeZone)) {
++    throw new DomainError("Admission date does not exist in the organization time zone", "MEMBER_ADMISSION_DATE_INVALID");
++  }
++  if (joinedOn > today) {
++    throw new DomainError("Admission date cannot be in the future", "MEMBER_ADMISSION_DATE_FUTURE");
++  }
++  return Object.freeze(memberAdmissionRecord.parse({
++    joinedOn, timeZone, precision: "CIVIL_DATE", source: "AUTHORIZED_DECLARATION",
++    recordedBy: actor, recordedAt: now.toISOString(), version: 1,
++  }));
++}
+diff --git a/src/modules/members/infrastructure/firebase/member.mapper.ts b/src/modules/members/infrastructure/firebase/member.mapper.ts
+index d5503cf..7ef8605 100644
+--- a/src/modules/members/infrastructure/firebase/member.mapper.ts
++++ b/src/modules/members/infrastructure/firebase/member.mapper.ts
+@@ -1,3 +1,4 @@
++import { memberAdmissionRecord } from "../../domain/value-objects/member-admission.js";
+ import { z } from "zod";
+ import { Member, memberStatuses } from "../../domain/entities/member.js";
+ import { MemberCode } from "../../domain/value-objects/member-code.js";
+@@ -5,6 +6,7 @@ import { MemberId } from "../../domain/value-objects/member-id.js";
+ import { MemberUsername } from "../../domain/value-objects/member-username.js";
+ 
+ const memberDocument = z.object({
++  admission: z.unknown().optional(),
+   code: z.string(),
+   firstName: z.string().trim().min(1),
+   lastName: z.string().trim().min(1),
+@@ -26,11 +28,13 @@ const memberDocument = z.object({
+ 
+ export function restoreMember(id: string, data: unknown): Member {
+   const {
+-    code, username, birthDate, createdAt, updatedAt, phone, address, gender,
++    admission, code, username, birthDate, createdAt, updatedAt, phone, address, gender,
+     identityNumber, nationality, postalBox, profession, location, ...required
+   } = memberDocument.parse(data);
++  const evidence = memberAdmissionRecord.safeParse(admission);
+   return Member.restore({
+     ...required,
++    ...(evidence.success ? { admission: Object.freeze(evidence.data) } : admission !== undefined ? { invalidAdmission: true } : {}),
+     id: MemberId.create(id),
+     code: MemberCode.create(code),
+     username: MemberUsername.create(username),
+@@ -50,6 +54,7 @@ export function restoreMember(id: string, data: unknown): Member {
+ 
+ export function serializeMember(member: Member) {
+   return Object.fromEntries(Object.entries({
++    admission: member.admission ?? undefined,
+     code: member.code.getValue(),
+     firstName: member.firstName,
+     lastName: member.lastName,
+diff --git a/src/modules/members/infrastructure/repositories/firebase-member.repository.ts b/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+index 06fe9e7..4fbbe15 100644
+--- a/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
++++ b/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+@@ -1,4 +1,4 @@
+-import { FieldPath } from "firebase-admin/firestore";
++import { FieldPath, FieldValue } from "firebase-admin/firestore";
+ import { getFirebaseFirestore } from "../../../../config/firebase.js";
+ import { readDocument, readDocuments, readQuery, writeDocument } from "../../../../shared/infrastructure/firebase-transaction.js";
+ import { ORGANIZATION_COLLECTION_NAME } from "../../../../shared/utils/constante.js";
+@@ -66,7 +66,15 @@ export class FirebaseMemberRepository implements MemberRepository {
+   }
+ 
+   update(member: Member) {
+-    return this.save(member);
++    return writeDocument(this.collection.doc(member.id.getValue()), {
++      firstName: member.firstName,
++      lastName: member.lastName,
++      email: member.email,
++      phone: member.phone ?? FieldValue.delete(),
++      address: member.address ?? FieldValue.delete(),
++      gender: member.gender ?? FieldValue.delete(),
++      updatedAt: member.updatedAt.toISOString(),
++    }, true);
+   }
+ 
+   private async findBy(field: "code" | "email" | "username", value: string) {
+diff --git a/src/modules/members/presentation/member.routes.ts b/src/modules/members/presentation/member.routes.ts
+index a20de0e..65b5ca1 100644
+--- a/src/modules/members/presentation/member.routes.ts
++++ b/src/modules/members/presentation/member.routes.ts
+@@ -1,3 +1,4 @@
++import type { Clock, OrganizationCalendar } from "../../member-categories/application/calendar.js";
+ import type { FastifyInstance } from "fastify";
+ import { z } from "zod";
+ import { AppError } from "../../../shared/errors/app-error.js";
+@@ -30,6 +31,7 @@ const address = z.string().trim().min(1).max(300);
+ const gender = z.enum(["MALE", "FEMALE"]);
+ 
+ const createBody = z.strictObject({
++  joinedOn: z.string(),
+   firstName: name,
+   lastName: name,
+   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,50}$/),
+@@ -59,6 +61,7 @@ function toDirectoryEntry(member: Member) {
+ function toMemberDetail(member: Member, includePersonal: boolean) {
+   return {
+     ...toDirectoryEntry(member),
++    joinedOn: member.admission?.joinedOn ?? null,
+     ...(includePersonal && { personal: {
+       email: member.email,
+       phone: member.phone ?? null,
+@@ -69,7 +72,7 @@ function toMemberDetail(member: Member, includePersonal: boolean) {
+ }
+ 
+ export function memberRoutes(app: FastifyInstance, repositoryFor: (id: OrganizationId) => MemberRepository,
+-  codeGenerator: MemberCodeGenerator, categories?: MemberCategories,
++  codeGenerator: MemberCodeGenerator, calendar: OrganizationCalendar, clock: Clock, categories?: MemberCategories,
+   runArchive = <T>(operation: () => Promise<T>) => operation(),
+ ) {
+   app.post("/organizations/:id/members", { bodyLimit: 4096 }, async (request, reply) => {
+@@ -77,8 +80,8 @@ export function memberRoutes(app: FastifyInstance, repositoryFor: (id: Organizat
+     const { phone, address, gender, ...required } = parse(createBody, request.body);
+     const input = { ...required, ...(phone !== undefined && { phone }),
+       ...(address !== undefined && { address }), ...(gender !== undefined && { gender }) };
+-    const member = await authorizedMutation(request, () =>
+-      new CreateMemberUseCase(repositoryFor(OrganizationId.create(id)), codeGenerator).execute(input));
++    const member = await authorizedMutation(request, (_decision, actor) =>
++      new CreateMemberUseCase(repositoryFor(OrganizationId.create(id)), codeGenerator, calendar, clock).execute(input, id, actor));
+     return reply.code(201).send(toDirectoryEntry(member));
+   });
+ 
+diff --git a/src/modules/membership-requests/application/organization-enrollment.ts b/src/modules/membership-requests/application/organization-enrollment.ts
+index 17e3aa7..c6606cd 100644
+--- a/src/modules/membership-requests/application/organization-enrollment.ts
++++ b/src/modules/membership-requests/application/organization-enrollment.ts
+@@ -1,3 +1,7 @@
++import type { FounderAdmissionInput } from "./use-cases/approve-membership-request.js";
++import { civilDate, type Clock } from "../../member-categories/application/calendar.js";
++import { declareAdmission } from "../../members/domain/value-objects/member-admission.js";
++import type { OrganizationSettings } from "../../organization-settings/application/organization-settings.js";
+ import { randomUUID } from "node:crypto";
+ import { AppError } from "../../../shared/errors/app-error.js";
+ import { enrollmentAccountId, type ApprovalAccess } from "../../auth/application/approval-access.js";
+@@ -21,10 +25,14 @@ export class OrganizationEnrollment {
+     private readonly members: (id: OrganizationId) => MemberRepository,
+     private readonly memberCodes: MemberCodeGenerator,
+     private readonly authorization: AuthorizationService,
++    private readonly settings: OrganizationSettings,
++    private readonly clock: Clock,
+     private readonly access?: ApprovalAccess,
+   ) {}
+ 
+-  async provision(request: MembershipRequest) {
++  async provision(request: MembershipRequest, { founderJoinedOn, organizationTimeZone, actor }: FounderAdmissionInput) {
++    const now = this.clock.now();
++    const admission = declareAdmission(founderJoinedOn, civilDate(now, organizationTimeZone), organizationTimeZone, actor, now);
+     const newAccount = !request.applicantId;
+     if (newAccount && (!request.claimDigest || !this.access)) {
+       throw new AppError("Applicant account unavailable", "APPLICANT_ACCOUNT_UNAVAILABLE", 409);
+@@ -40,18 +48,18 @@ export class OrganizationEnrollment {
+     await assertOrganizationNameAvailable(this.organizations, organizationNameKey(request.organizationName));
+     const id = OrganizationId.create(randomUUID());
+     const memberId = MemberId.create();
+-    const now = new Date();
+     const organization = Organization.create({ id, code: await this.organizationCodes.generate(),
+       status: "ACTIVE", createdAt: now, updatedAt: now, name: request.organizationName,
+       description: request.organizationObjective });
+     const code = await this.memberCodes.generate();
+-    const member = Member.create({ id: memberId, code, createdAt: now,
++    const member = Member.create({ id: memberId, code, createdAt: now, admission,
+       firstName: request.firstName, lastName: request.lastName, email: founder.email,
+       username: MemberUsername.create("membre-" + memberId.getValue()),
+       ...(request.phone && { phone: request.phone }), ...(request.address && { address: request.address }),
+     });
+ 
+     // The authorized HTTP mutation supplies the shared Firestore transaction.
++    await this.settings.change(id.toString(), 0, { timeZone: organizationTimeZone }, actor, "ADMIN");
+     if (register) {
+       await register();
+       request.claim(accountId);
+diff --git a/src/modules/membership-requests/application/use-cases/approve-membership-request.ts b/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
+index 20d67c1..c9a31ce 100644
+--- a/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
++++ b/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
+@@ -4,21 +4,24 @@ import type { MembershipRequest } from "../../domain/entities/membership-request
+ import type { MembershipRequestRepository } from "../../domain/repositories/membership-request.repository.js";
+ import { MembershipRequestId } from "../../domain/value-objects/membership-request-id.js";
+ 
++export interface FounderAdmissionInput { founderJoinedOn: string; organizationTimeZone: string; actor: string }
++
+ export class ApproveMembershipRequestUseCase {
+   constructor(
+     private readonly repository: MembershipRequestRepository,
+-    private readonly provision?: (request: MembershipRequest) => Promise<string>,
++    private readonly provision?: (request: MembershipRequest, input: FounderAdmissionInput) => Promise<string>,
+     private readonly notify = false,
+   ) {}
+ 
+-  async execute(id: string): Promise<MembershipRequest> {
++  async execute(id: string, input?: FounderAdmissionInput): Promise<MembershipRequest> {
+     const request = await this.repository.findById(MembershipRequestId.create(id));
+     if (!request) throw new NotFoundError(`Membership request with id "${id}" not found`, "MEMBERSHIP_REQUEST_NOT_FOUND");
+     request.assertApprovable();
+ 
+     let organizationId: string | undefined;
+     if (this.provision) {
+-      organizationId = await this.provision(request);
++      if (!input) throw new AppError("Founder admission required", "INVALID_FOUNDER_ADMISSION", 400);
++      organizationId = await this.provision(request, input);
+     } else if (request.applicantId) {
+       throw new AppError("Enrollment unavailable", "ENROLLMENT_UNAVAILABLE", 503);
+     }
+diff --git a/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts b/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
+index 8a69f13..599e6a2 100644
+--- a/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
++++ b/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
+@@ -1,3 +1,5 @@
++import { z } from "zod";
++import { ianaTimeZone } from "../../../organization-settings/domain/settings.js";
+ import { createHash, randomBytes } from "node:crypto";
+ import type { FastifyReply, FastifyRequest } from "fastify";
+ import { AppError } from "../../../../shared/errors/app-error.js";
+@@ -11,6 +13,8 @@ import { MembershipRequestPresenter } from "../presenters/membership-request.pre
+ 
+ type ReviewRequest = FastifyRequest<{ Params: { id: string } }>;
+ 
++const approvalBody = z.strictObject({ founderJoinedOn: z.string(), organizationTimeZone: ianaTimeZone });
++
+ export class ApproveMembershipRequestController {
+   constructor(
+     private readonly useCase: ApproveMembershipRequestUseCase,
+@@ -19,7 +23,11 @@ export class ApproveMembershipRequestController {
+   ) {}
+ 
+   async handle(request: ReviewRequest, reply: FastifyReply): Promise<void> {
+-    const approved = await authorizedMutation(request, () => this.useCase.execute(request.params.id));
++    const approved = await authorizedMutation(request, (_decision, actor) => {
++      const result = approvalBody.safeParse(request.body);
++      if (!result.success) throw new AppError("Invalid founder admission", "INVALID_FOUNDER_ADMISSION", 400);
++      return this.useCase.execute(request.params.id, { ...result.data, actor });
++    });
+     const result = await this.send(request, approved);
+     await reply.send(MembershipRequestPresenter.toHTTP(result));
+   }
+diff --git a/tests/integration/authorization/authorization.firebase.test.ts b/tests/integration/authorization/authorization.firebase.test.ts
+index 440efa2..eda792a 100644
+--- a/tests/integration/authorization/authorization.firebase.test.ts
++++ b/tests/integration/authorization/authorization.firebase.test.ts
+@@ -43,7 +43,7 @@ it("commits authorized business writes and serializes permission revocation agai
+     expect(submission.statusCode, submission.body).toBe(201);
+     const requestId = submission.json<{ id: string }>().id;
+     const reviewed = await app.inject({ method: "PATCH", url: "/api/v1/membership-requests/" + requestId + "/approve",
+-      headers: root.headers });
++      payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" }, headers: root.headers });
+     expect(reviewed.statusCode, reviewed.body).toBe(200);
+   } finally {
+     await app.close();
+diff --git a/tests/integration/commissions/function-reference.http.test.ts b/tests/integration/commissions/function-reference.http.test.ts
+index 8b4665a..6ad672c 100644
+--- a/tests/integration/commissions/function-reference.http.test.ts
++++ b/tests/integration/commissions/function-reference.http.test.ts
+@@ -83,9 +83,11 @@ it("reserves one presidency per commission and keeps closed mandates in history"
+   const secretary = await post("/api/v1/commission-function-definitions", { name: "Secrétaire" }, root.headers);
+   const one = await post(base + "/commissions", { name: "Commission Alpha" });
+   const two = await post(base + "/commissions", { name: "Commission Beta" });
++  expect((await app.inject({ method: "PUT", url: base + "/settings", headers: admin.headers,
++    payload: { version: 0, timeZone: "Africa/Dakar" } })).statusCode).toBe(200);
+   const members = base + "/members";
+-  const a = await post(members, { firstName: "Awa", lastName: "Alpha", username: "awa-fixture", email: "awa@example.test" });
+-  const b = await post(members, { firstName: "Ali", lastName: "Beta", username: "ali-fixture", email: "ali@example.test" });
++  const a = await post(members, { joinedOn: "2024-02-29", firstName: "Awa", lastName: "Alpha", username: "awa-fixture", email: "awa@example.test" });
++  const b = await post(members, { joinedOn: "2024-02-29", firstName: "Ali", lastName: "Beta", username: "ali-fixture", email: "ali@example.test" });
+   const at = (commission: string) => base + "/commissions/" + commission + "/members";
+   const pa = await post(at(one.id), { memberId: a.id });
+   const pb = await post(at(one.id), { memberId: b.id });
+diff --git a/tests/integration/contribution-configurations/configurations.http.test.ts b/tests/integration/contribution-configurations/configurations.http.test.ts
+index 575a286..722b61b 100644
+--- a/tests/integration/contribution-configurations/configurations.http.test.ts
++++ b/tests/integration/contribution-configurations/configurations.http.test.ts
+@@ -494,7 +494,7 @@ it("unions commission members across pages and reports missing prices [TGT03 SC1
+   await a.put({ version: 0, currencyCode: "XOF", timeZone: "Africa/Dakar" });
+   const members = await Promise.all(["recette-alpha", "recette-beta"].map(async username => {
+     const response = await call("POST", a.base + "/members", a.admin.headers,
+-      { firstName: "Membre", lastName: "Synthétique", username, email: username + "@example.test" });
++      { joinedOn: "2024-02-29", firstName: "Membre", lastName: "Synthétique", username, email: username + "@example.test" });
+     expect(response.statusCode, response.body).toBe(201);
+     return response.json<TestBody>().id;
+   }));
+@@ -731,7 +731,7 @@ it("keeps publication valid and exposes sample coverage when a missing tariff is
+   for (let i = 0; i < 11; i++) {
+     const username = "fixture-int-" + i;
+     const member = await call("POST", a.base + "/members", a.admin.headers, {
+-      firstName: "Membre", lastName: "Synthétique", username, email: username + "@example.test",
++      joinedOn: "2024-02-29", firstName: "Membre", lastName: "Synthétique", username, email: username + "@example.test",
+     });
+     expect(member.statusCode, member.body).toBe(201);
+     members.push(member.json<TestBody>().id);
+@@ -819,6 +819,7 @@ it.each([1, 100, 500, 1000, 10000])("publishes after %i compatible reservations
+ 
+ it("measures the sparse scan across 100 commissions and an empty page with continuation [INT-TGT-02]", async () => {
+   const a = await organization();
++  expect((await a.put({ version: 0, timeZone: "Africa/Dakar" })).statusCode).toBe(200);
+   const commissions: string[] = [];
+   for (let index = 0; index < 100; index++) {
+     const created = await call("POST", a.base + "/commissions", a.admin.headers, { name: "Commission synthétique " + index });
+@@ -828,7 +829,7 @@ it("measures the sparse scan across 100 commissions and an empty page with conti
+   for (let index = 0; index < 11; index++) {
+     const username = "fixture-commission-" + index;
+     const member = await call("POST", a.base + "/members", a.admin.headers, {
+-      firstName: "Membre", lastName: "Synthétique", username, email: username + "@example.test",
++      joinedOn: "2024-02-29", firstName: "Membre", lastName: "Synthétique", username, email: username + "@example.test",
+     });
+     expect(member.statusCode, member.body).toBe(201);
+   }
+diff --git a/tests/integration/member-categories/categories.http.test.ts b/tests/integration/member-categories/categories.http.test.ts
+index 2d1e343..d57a837 100644
+--- a/tests/integration/member-categories/categories.http.test.ts
++++ b/tests/integration/member-categories/categories.http.test.ts
+@@ -75,11 +75,17 @@ async function setup(label: string, zone = "Africa/Dakar") {
+     request("PATCH", base + "/members/" + m + "/status", lifecycle.headers, { expectedStatus, status });
+   const archive = (id: string, version = 1) => request("PATCH", catalogue + "/" + id + "/status", admin.headers, { version, status: "ARCHIVED" });
+   async function member(label: string) {
+-    const item = await request("POST", base + "/members", admin.headers, {
+-      firstName: "Test", lastName: label, username: "fixture-" + randomUUID(), email: randomUUID() + "@example.test",
+-    });
+-    expect(item.statusCode, item.body).toBe(201);
+-    return item.json<{ id: string }>().id;
++    // A legacy calendar-free scenario loses its fixture calendar after enrollment.
++    if (!zone) zones.set(org, "Africa/Dakar");
++    try {
++      const item = await request("POST", base + "/members", admin.headers, {
++        joinedOn: "2024-02-29", firstName: "Test", lastName: label, username: "fixture-" + randomUUID(), email: randomUUID() + "@example.test",
++      });
++      expect(item.statusCode, item.body).toBe(201);
++      return item.json<{ id: string }>().id;
++    } finally {
++      if (!zone) zones.delete(org);
++    }
+   }
+   const categoryOf = (id: string) => base + "/members/" + id + "/category";
+   const assign = (id: string, categoryId: string, version: number, headers = admin.headers) =>
+diff --git a/tests/integration/members/directory.http.test.ts b/tests/integration/members/directory.http.test.ts
+index ea05faf..0f27a89 100644
+--- a/tests/integration/members/directory.http.test.ts
++++ b/tests/integration/members/directory.http.test.ts
+@@ -1,8 +1,10 @@
++import { ORGANIZATION_COLLECTION_NAME } from "../../../src/shared/utils/constante.js";
++import { firebaseTransaction } from "../../../src/shared/infrastructure/firebase-transaction.js";
+ import { randomUUID } from "node:crypto";
+ import { afterAll, describe, expect, it } from "vitest";
+-import { authorizationFixture, none, platform } from "../../helpers/authorized-app.js";
++import { authorizationFixture, beforeTransaction, none, platform } from "../../helpers/authorized-app.js";
+ import { MemoryAuthStore } from "../../../src/modules/auth/infrastructure/auth-store.js";
+-import { firebaseAuthorizationUnit } from "../../../src/modules/authorization/infrastructure/authorization-store.js";
++import { memoryAuthorizationUnit, firebaseAuthorizationUnit } from "../../../src/modules/authorization/infrastructure/authorization-store.js";
+ import { FirebaseMemberCodeGenerator } from "../../../src/modules/members/infrastructure/generators/firebase-member-code-generator.js";
+ import { getTestFirestore } from "../../helpers/firestore.js";
+ import { Member } from "../../../src/modules/members/domain/entities/member.js";
+@@ -24,9 +26,18 @@ const repository = (id: OrganizationId) => {
+   stores.set(key, created);
+   return created;
+ };
+-const fixture = authorizationFixture(new MemoryAuthStore(),
+-  useEmulator ? firebaseAuthorizationUnit(getTestFirestore()) : undefined,
+-  repository, useEmulator ? new FirebaseMemberCodeGenerator() : undefined);
++let calendarZone: string | null = "Africa/Dakar";
++const authStore = new MemoryAuthStore();
++let beforeMutation: (() => Promise<void>) | undefined;
++const fixture = authorizationFixture(authStore,
++  beforeTransaction(useEmulator ? firebaseAuthorizationUnit(getTestFirestore()) : memoryAuthorizationUnit(authStore), async () => {
++    const hook = beforeMutation;
++    beforeMutation = undefined;
++    await hook?.();
++  }),
++  repository, useEmulator ? new FirebaseMemberCodeGenerator() : undefined, undefined, undefined, undefined,
++  { categoryClock: { now: () => new Date("2026-12-10T23:30:00Z") },
++    organizationCalendar: { resolveTimeZone: () => Promise.resolve(calendarZone) } });
+ const { app } = fixture;
+ 
+ afterAll(async () => {
+@@ -85,7 +96,20 @@ describe("organization member directory", () => {
+     expect((await get(directory(home) + "?search=private")).json()).toMatchObject({ items: [], total: 0 });
+     expect((await get(directory(home) + "?page=0")).statusCode).toBe(400);
+     expect((await get(directory(home) + "/invalid")).statusCode).toBe(400);
+-    expect((await get(directory(home) + "/" + memberId)).json()).toEqual(dto);
++    const document = useEmulator ? getTestFirestore().collection(ORGANIZATION_COLLECTION_NAME).doc(home).collection("members").doc(memberId) : undefined;
++    const beforeRead = await document?.get();
++    expect((await get(directory(home) + "/" + memberId)).json()).toEqual({ ...dto, joinedOn: null });
++    const afterRead = await document?.get();
++    expect(afterRead?.updateTime?.toMillis()).toBe(beforeRead?.updateTime?.toMillis());
++    expect(afterRead?.data()).toEqual(beforeRead?.data());
++    const editor = await fixture.account({ ...none, memberships: [
++      { organizationId: home, role: "ORGANIZATION_ADMIN", active: true, permissions: [] },
++    ] });
++    const changed = await app.inject({ method: "PATCH", url: directory(home) + "/" + memberId,
++      headers: editor.headers, payload: { lastName: "Historique" } });
++    expect(changed.statusCode, changed.body).toBe(200);
++    expect(changed.json()).toMatchObject({ joinedOn: null, lastName: "Historique" });
++    expect((await document?.get())?.get("admission")).toBeUndefined();
+     expect((await get(directory(empty))).json()).toMatchObject({ items: [], total: 0 });
+   });
+ });
+@@ -106,7 +130,7 @@ it("creates and renames atomically under the dedicated write permission", async
+   const reader = await fixture.account({ ...none, memberships: [
+     { organizationId: home, active: true, role: "MEMBER", permissions: ["organization.read", "organization.profile.update"] },
+   ] });
+-  const input = { firstName: "Awa", lastName: "Écriture", username: "synthetic.f012", email: "synthetic.f012@example.test" };
++  const input = { joinedOn: "2024-02-29", firstName: "Awa", lastName: "Écriture", username: "synthetic.f012", email: "synthetic.f012@example.test" };
+   const post = (headers: Record<string,string> = admin.headers, payload: object = input, id = home) =>
+     app.inject({ method: "POST", url: directory(id), headers, payload });
+   expect((await post({})).statusCode).toBe(401);
+@@ -117,6 +141,29 @@ it("creates and renames atomically under the dedicated write permission", async
+   expect((await post(admin.headers, { ...input, email: "" })).statusCode).toBe(400);
+   expect((await post(admin.headers, { ...input, code: "MBR-2026-000001" })).statusCode).toBe(400);
+ 
++  expect((await post(admin.headers, { ...input, joinedOn: undefined })).statusCode).toBe(400);
++  expect((await post(admin.headers, { ...input, joinedOn: "2023-02-29" })).json<{ error: string }>().error).toBe("MEMBER_ADMISSION_DATE_INVALID");
++  expect((await post(admin.headers, { ...input, joinedOn: "2026-12-11" })).json<{ error: string }>().error).toBe("MEMBER_ADMISSION_DATE_FUTURE");
++  expect((await post(admin.headers, { ...input, recordedBy: reader.id })).statusCode).toBe(400);
++  for (const unavailable of [null, "Invalid/Zone"]) {
++    calendarZone = unavailable;
++    try {
++      const response = await post();
++      expect(response.statusCode).toBe(409);
++      expect(response.json<{ error: string }>().error).toBe("ORGANIZATION_CALENDAR_UNAVAILABLE");
++    } finally {
++      calendarZone = "Africa/Dakar";
++    }
++  }
++
++  calendarZone = "Pacific/Apia";
++  try {
++    const absent = { ...input, joinedOn: "2011-12-30", username: "skipped-day", email: "skipped-day@example.test" };
++    expect((await post(admin.headers, absent)).json()).toMatchObject({ error: "MEMBER_ADMISSION_DATE_INVALID" });
++    expect(await repository(OrganizationId.create(home)).findByEmail(absent.email)).toBeNull();
++  } finally {
++    calendarZone = "Africa/Dakar";
++  }
+   const counts = async () => Promise.all(["ikbs_identities_v2", "ikbs_identity_aliases_v2", "ikbs_authorizations_v2"]
+     .map(async (path) => (await getTestFirestore().collection(path).count().get()).data().count));
+   const before = useEmulator ? await counts() : [];
+@@ -133,6 +180,32 @@ it("creates and renames atomically under the dedicated write permission", async
+   expect(others.map((result) => result.statusCode)).toEqual([201,201]);
+   expect(new Set([created.code, ...others.map((result) => result.json<{ code: string }>().code)]).size).toBe(3);
+ 
++  const stored = await repository(OrganizationId.create(home)).findById(MemberId.create(created.id));
++  expect(stored?.admission).toEqual({ joinedOn: input.joinedOn, timeZone: "Africa/Dakar", precision: "CIVIL_DATE",
++    source: "AUTHORIZED_DECLARATION", recordedBy: admin.id, recordedAt: "2026-12-10T23:30:00.000Z", version: 1 });
++  expect(stored?.createdAt.toISOString()).toBe("2026-12-10T23:30:00.000Z");
++  if (useEmulator && stored?.admission) {
++    const candidate = Member.create({
++      id: MemberId.create(), code: MemberCode.create("MBR-2026-999999"), firstName: "Rollback",
++      lastName: "Synthétique", email: "rollback@example.test", username: MemberUsername.create("rollback"),
++      admission: stored.admission,
++    });
++    const repo = repository(OrganizationId.create(home));
++    await expect(firebaseTransaction(getTestFirestore(), async () => {
++      await repo.save(candidate);
++      throw new Error("synthetic rollback");
++    })).rejects.toThrow("synthetic rollback");
++    expect(await repo.findById(candidate.id)).toBeNull();
++  }
++  calendarZone = "Pacific/Kiritimati";
++  try {
++    const result = await post(admin.headers, { ...input, joinedOn: "2026-12-11",
++      email: "time-boundary@example.test", username: "time-boundary" });
++    expect(result.statusCode).toBe(201);
++    expect((await repository(OrganizationId.create(home)).findById(MemberId.create(created.id)))?.admission).toEqual(stored?.admission);
++  } finally {
++    calendarZone = "Africa/Dakar";
++  }
+   const patch = (headers = admin.headers, payload: object = { lastName: "Renommée" }, id = home, memberId = created.id) =>
+     app.inject({ method: "PATCH", url: directory(id) + "/" + memberId, headers, payload });
+   expect((await patch(reader.headers)).statusCode).toBe(403);
+@@ -140,12 +213,13 @@ it("creates and renames atomically under the dedicated write permission", async
+   expect((await patch(admin.headers, undefined, home, randomUUID())).statusCode).toBe(404);
+   expect((await patch(admin.headers, {})).statusCode).toBe(400);
+   expect((await patch(admin.headers, { code: created.code })).statusCode).toBe(400);
++  expect((await patch(admin.headers, { joinedOn: "2020-01-01" })).statusCode).toBe(400);
+   const update = await patch();
+   expect(update.statusCode).toBe(200);
+-  expect(update.json()).toMatchObject({ ...created, lastName: "Renommée" });
++  expect(update.json()).toMatchObject({ ...created, joinedOn: input.joinedOn, lastName: "Renommée" });
+   const detail = await app.inject({ url: directory(home) + "/" + created.id, headers: reader.headers });
+-  expect(detail.json()).toEqual({ ...created, lastName: "Renommée" });
+-  expect(update.json()).toEqual({ ...created, lastName: "Renommée",
++  expect(detail.json()).toEqual({ ...created, joinedOn: input.joinedOn, lastName: "Renommée" });
++  expect(update.json()).toEqual({ ...created, joinedOn: input.joinedOn, lastName: "Renommée",
+     personal: { email: input.email, phone: null, address: null, gender: null } });
+   expect((await patch(admin.headers, { phone: "+221770000001" })).statusCode).toBe(400);
+   expect((await patch(admin.headers, { email: "invalide" })).statusCode).toBe(400);
+@@ -159,7 +233,7 @@ it("creates and renames atomically under the dedicated write permission", async
+   const authorizedDetail = await app.inject({ url: directory(home) + "/" + created.id, headers: admin.headers });
+   expect(authorizedDetail.json()).toMatchObject({ personal: record });
+   expect((await app.inject({ url: directory(home) + "/" + created.id, headers: reader.headers })).json())
+-    .toEqual({ ...created, lastName: "Renommée" });
++    .toEqual({ ...created, joinedOn: input.joinedOn, lastName: "Renommée" });
+   const cleared = await patch(admin.headers, { phone: null, address: null, gender: null });
+   expect(cleared.json()).toMatchObject({ personal: { email: record.email, phone: null, address: null, gender: null } });
+   expect((await post(admin.headers, { ...input, email: "phone@example.test", username: "phone.demo", phone: "123" })).statusCode).toBe(400);
+@@ -183,6 +257,22 @@ it("creates and renames atomically under the dedicated write permission", async
+   expect(adminList.body).not.toContain('"personal"');
+   expect((await fixture.grants.find(admin.id)).memberships).toHaveLength(1);
+   if (useEmulator) expect(await counts()).toEqual(before);
++  const unauthorized = { ...input, username: "unauthorized", email: "unauthorized@example.test" };
++  const adminGrants = await fixture.grants.find(admin.id);
++  beforeMutation = () => fixture.grants.replace(admin.id, none);
++  expect((await post(admin.headers, unauthorized)).statusCode).toBe(404);
++  expect(await repository(OrganizationId.create(home)).findByEmail(unauthorized.email)).toBeNull();
++  await fixture.grants.replace(admin.id, adminGrants);
++  const invalid = await post({ ...admin.headers, cookie: "__Host-ikbs_session=invalid" }, unauthorized);
++  expect(invalid.statusCode).toBe(401);
++  fixture.advance(31 * 60_000);
++  try {
++    expect((await post(admin.headers, unauthorized)).statusCode).toBe(401);
++    expect(await repository(OrganizationId.create(home)).findByEmail("unauthorized@example.test")).toBeNull();
++  } finally {
++    fixture.advance(-31 * 60_000);
++  }
++
+ }, 30_000);
+ 
+ it("manages lifecycle atomically with an explicit archive grant", async () => {
+diff --git a/tests/integration/membership-requests/access-email.emulator.test.ts b/tests/integration/membership-requests/access-email.emulator.test.ts
+index b99e058..4c512e5 100644
+--- a/tests/integration/membership-requests/access-email.emulator.test.ts
++++ b/tests/integration/membership-requests/access-email.emulator.test.ts
+@@ -79,7 +79,7 @@ it.skipIf(process.env.IKBS_APPROVAL_AUTH_TEST !== "1")(
+       await expect(auth.getUserByEmail(email)).rejects.toMatchObject({ code: "auth/user-not-found" });
+       const found = await app.inject({ url: base + "?search=" + reference, headers: reviewHeaders });
+       const [{ id }] = found.json<{ data: [{ id: string }] }>().data;
+-      const approved = await app.inject({ method: "PATCH", url: base + "/" + id + "/approve", headers: reviewHeaders });
++      const approved = await app.inject({ method: "PATCH", url: base + "/" + id + "/approve", headers: reviewHeaders, payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" } });
+       expect(approved.statusCode, approved.body).toBe(200);
+       const result = approved.json<{ organizationId: string; accessEmailStatus: string }>();
+       expect(result.accessEmailStatus).toBe("PENDING");
+@@ -125,8 +125,12 @@ it.skipIf(process.env.IKBS_APPROVAL_AUTH_TEST !== "1")(
+       const memberEmail = randomUUID() + "@example.test";
+       const founderHeaders = { ...headers, cookie: String(applicant.headers["set-cookie"]).split(";")[0]! };
+       const membersUrl = "/api/v1/organizations/" + result.organizationId + "/members";
++      const calendar = await app.inject({ method: "GET",
++        url: "/api/v1/organizations/" + result.organizationId + "/settings", headers: founderHeaders });
++      expect(calendar.statusCode, calendar.body).toBe(200);
++      expect(calendar.json()).toMatchObject({ version: 1, timeZone: "Africa/Dakar", currencyCode: null });
+       const created = await app.inject({ method: "POST", url: membersUrl, headers: founderHeaders,
+-        payload: { firstName: "Nouveau", lastName: "Membre", username: "invited-member", email: memberEmail } });
++        payload: { joinedOn: "2024-02-29", firstName: "Nouveau", lastName: "Membre", username: "invited-member", email: memberEmail } });
+       expect(created.statusCode, created.body).toBe(201);
+       const invite = (requestHeaders: Record<string, string>) => app.inject({ method: "POST",
+         url: membersUrl + "/" + created.json<{ id: string }>().id + "/invitation", headers: requestHeaders });
+diff --git a/tests/integration/membership-requests/onboarding.http.test.ts b/tests/integration/membership-requests/onboarding.http.test.ts
+index 827c440..59313a9 100644
+--- a/tests/integration/membership-requests/onboarding.http.test.ts
++++ b/tests/integration/membership-requests/onboarding.http.test.ts
+@@ -1,8 +1,10 @@
++import { ORGANIZATION_COLLECTION_NAME } from "../../../src/shared/utils/constante.js";
+ import { afterAll, expect, it, vi } from "vitest";
+-import { authorizationFixture, none } from "../../helpers/authorized-app.js";
++import { authorizationFixture, beforeTransaction, none } from "../../helpers/authorized-app.js";
+ import { getTestFirestore } from "../../helpers/firestore.js";
+ import { FirebaseAuthStore, MemoryAuthStore } from "../../../src/modules/auth/infrastructure/auth-store.js";
+-import { firebaseAuthorizationUnit } from "../../../src/modules/authorization/infrastructure/authorization-store.js";
++import { FirebaseMembershipRequestRepository } from "../../../src/modules/membership-requests/infrastructure/repositories/firebase-membership-request.repository.js";
++import { memoryAuthorizationUnit, firebaseAuthorizationUnit } from "../../../src/modules/authorization/infrastructure/authorization-store.js";
+ 
+ const firestore = process.env.IKBS_F01_FIRESTORE_TEST === "1" ? getTestFirestore() : undefined;
+ if (firestore) {
+@@ -10,8 +12,13 @@ if (firestore) {
+   vi.stubEnv("MEMBERSHIP_REQUEST_REPOSITORY", "FIREBASE");
+   vi.stubEnv("MEMBERSHIP_REQUEST_REFERENCE_GENERATOR", "FIREBASE");
+ }
+-const fixture = authorizationFixture(firestore ? new FirebaseAuthStore(firestore) : new MemoryAuthStore(),
+-  firestore ? firebaseAuthorizationUnit(firestore) : undefined);
++const store = firestore ? new FirebaseAuthStore(firestore) : new MemoryAuthStore();
++let beforeMutation: (() => Promise<void>) | undefined;
++const fixture = authorizationFixture(store, beforeTransaction(firestore ? firebaseAuthorizationUnit(firestore) : memoryAuthorizationUnit(store), async () => {
++  const hook = beforeMutation;
++  beforeMutation = undefined;
++  await hook?.();
++}));
+ const { app } = fixture;
+ afterAll(async () => {
+   await app.close();
+@@ -35,11 +42,61 @@ it("creates the organization, first member and scoped admin only on authorized a
+   const request = submitted.json<{ id: string; email: string; status: string; canProvision: boolean }>();
+   expect(request).toMatchObject({ email: applicant.id + "@example.test", status: "PENDING", canProvision: true });
+   const path = base + "/" + request.id;
+-  const approve = (headers = reviewer.headers) => app.inject({ method: "PATCH", url: path + "/approve", headers });
++  const approve = (headers = reviewer.headers) => app.inject({ method: "PATCH", url: path + "/approve", headers, payload: { founderJoinedOn: "2020-11-01", organizationTimeZone: "America/Havana" } });
+   expect((await app.inject({ url: base, headers: applicant.headers })).statusCode).toBe(403);
+   expect((await approve(applicant.headers)).statusCode).toBe(403);
++  expect((await approve({ ...reviewer.headers, "x-ikbs-request": "" })).statusCode).toBe(403);
++  const expiring = await fixture.account({ ...none, globalPermissions: ["requests.platform.review"] });
++  fixture.advance(31 * 60_000);
++  try {
++    expect((await approve(expiring.headers)).statusCode).toBe(401);
++  } finally {
++    fixture.advance(-31 * 60_000);
++  }
+   expect((await fixture.grants.find(applicant.id)).memberships).toEqual([]);
+-  const responses = await Promise.all([approve(), approve()]);
++  const inventory = async () => firestore ? Promise.all([
++    firestore.collection(ORGANIZATION_COLLECTION_NAME).count().get(),
++    firestore.collectionGroup("members").count().get(),
++    firestore.collectionGroup("settings").count().get(),
++  ].map(async (request) => (await request).data().count)) : [];
++  const beforeInvalid = await inventory();
++  for (const [input, error] of [
++    [{ organizationTimeZone: "Africa/Dakar" }, "INVALID_FOUNDER_ADMISSION"],
++    [{ founderJoinedOn: "2024-02-29" }, "INVALID_FOUNDER_ADMISSION"],
++    [{ founderJoinedOn: "2024-02-29", organizationTimeZone: "Invalid/Zone" }, "INVALID_FOUNDER_ADMISSION"],
++    [{ founderJoinedOn: "2011-12-30", organizationTimeZone: "Pacific/Apia" }, "MEMBER_ADMISSION_DATE_INVALID"],
++    [{ founderJoinedOn: "2023-02-29", organizationTimeZone: "Africa/Dakar" }, "MEMBER_ADMISSION_DATE_INVALID"],
++    [{ founderJoinedOn: "9999-01-01", organizationTimeZone: "Africa/Dakar" }, "MEMBER_ADMISSION_DATE_FUTURE"],
++  ] as const) {
++    const invalid = await app.inject({ method: "PATCH", url: path + "/approve", headers: reviewer.headers, payload: input });
++    expect(invalid.json()).toMatchObject({ error });
++  }
++  expect(await inventory()).toEqual(beforeInvalid);
++  expect((await fixture.grants.find(applicant.id)).memberships).toEqual([]);
++  expect((await app.inject({ url: path, headers: reviewer.headers })).json()).toMatchObject({ status: "PENDING", organizationId: null });
++  beforeMutation = () => fixture.grants.replace(reviewer.id, none);
++  expect((await approve()).statusCode).toBe(403);
++  expect((await fixture.grants.find(applicant.id)).memberships).toEqual([]);
++  await fixture.grants.replace(reviewer.id, { ...none, globalPermissions: ["requests.platform.review"] });
++  if (firestore) {
++    // eslint-disable-next-line @typescript-eslint/unbound-method -- The injected method calls the original with its repository instance.
++    const update = FirebaseMembershipRequestRepository.prototype.update;
++    const failure = vi.spyOn(FirebaseMembershipRequestRepository.prototype, "update").mockImplementationOnce(async function (this: FirebaseMembershipRequestRepository, entry) {
++      await update.call(this, entry);
++      throw new Error("Synthetic enrollment rollback");
++    });
++    try {
++      expect((await approve()).statusCode).toBe(500);
++    } finally {
++      failure.mockRestore();
++    }
++    expect((await fixture.grants.find(applicant.id)).memberships).toEqual([]);
++    const pending = await app.inject({ url: path, headers: reviewer.headers });
++    expect(pending.json()).toMatchObject({ status: "PENDING", organizationId: null });
++  }
++  const otherReviewer = await fixture.account({ ...none, globalPermissions: ["requests.platform.review"] });
++  const responses = await Promise.all([approve(), approve(otherReviewer.headers)]);
++  const author = responses[0]?.statusCode === 200 ? reviewer.id : otherReviewer.id;
+   expect(responses.map(({ statusCode }) => statusCode).sort(), responses.map(({ body }) => body).join("\n")).toEqual([200, 409]);
+   const { organizationId } = responses.find(({ statusCode }) => statusCode === 200)!.json<{ organizationId: string }>();
+   const grants = await fixture.grants.find(applicant.id);
+@@ -53,6 +110,17 @@ it("creates the organization, first member and scoped admin only on authorized a
+   const org = "/api/v1/organizations/" + organizationId;
+   const list = await app.inject({ url: org + "/members", headers: applicant.headers });
+   expect(list.json()).toMatchObject({ total: 1, items: [{ id: memberId, firstName: "Awa", status: "ACTIVE" }] });
++  const detail = await app.inject({ url: org + "/members/" + memberId, headers: applicant.headers });
++  expect(detail.json()).toMatchObject({ joinedOn: "2020-11-01" });
++  if (firestore && memberId) {
++    const record = await firestore.collection(ORGANIZATION_COLLECTION_NAME).doc(organizationId).collection("members").doc(memberId).get();
++    expect(record.get("admission")).toMatchObject({
++      joinedOn: "2020-11-01", timeZone: "America/Havana", recordedBy: author,
++      precision: "CIVIL_DATE", source: "AUTHORIZED_DECLARATION", version: 1,
++    });
++  }
++  const settings = await app.inject({ url: org + "/settings", headers: applicant.headers });
++  expect(settings.json()).toMatchObject({ version: 1, timeZone: "America/Havana", currencyCode: null, createdBy: author });
+   const linked = await app.inject({ url: org + "/memberships?memberId=" + memberId, headers: applicant.headers });
+   expect(linked.json()).toMatchObject({ total: 1, items: [{ identityId: applicant.id }] });
+ 
+@@ -98,7 +166,7 @@ it("accepts public submissions once and binds them only to the matching signed-i
+   const [found] = directory.json<{ data: { id: string; canProvision: boolean }[] }>().data;
+   expect(found?.canProvision).toBe(false);
+   expect(directory.body).not.toContain(receipt.code);
+-  const approve = () => app.inject({ method: "PATCH", url: base + "/" + found!.id + "/approve", headers: reviewer.headers });
++  const approve = () => app.inject({ method: "PATCH", url: base + "/" + found!.id + "/approve", headers: reviewer.headers, payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" } });
+   const claim = (headers = applicant.headers, payload = receipt) =>
+     app.inject({ method: "POST", url: base + "/claim", headers, payload });
+   expect((await approve()).statusCode).toBe(409);
+diff --git a/tests/integration/membership-requests/review-membership-request.http.test.ts b/tests/integration/membership-requests/review-membership-request.http.test.ts
+index a88e192..cbfbb64 100644
+--- a/tests/integration/membership-requests/review-membership-request.http.test.ts
++++ b/tests/integration/membership-requests/review-membership-request.http.test.ts
+@@ -81,6 +81,7 @@ import type {
+               method: "PATCH",
+               url:
+                 `/api/v1/membership-requests/${created.id}/approve`,
++              payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" },
+             });
+   
+           expect(response.statusCode).toBe(
+@@ -159,6 +160,7 @@ import type {
+               method: "PATCH",
+               url:
+                 `/api/v1/membership-requests/${created.id}/approve`,
++              payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" },
+             });
+   
+           expect(
+@@ -170,6 +172,7 @@ import type {
+               method: "PATCH",
+               url:
+                 `/api/v1/membership-requests/${created.id}/approve`,
++              payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" },
+             });
+   
+           expect(
+@@ -189,6 +192,7 @@ import type {
+               method: "PATCH",
+               url:
+                 `/api/v1/membership-requests/${created.id}/approve`,
++              payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" },
+             });
+   
+           expect(
+@@ -236,6 +240,7 @@ import type {
+               method: "PATCH",
+               url:
+                 `/api/v1/membership-requests/${created.id}/approve`,
++              payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" },
+             });
+   
+           expect(
+@@ -252,6 +257,7 @@ import type {
+               method: "PATCH",
+               url:
+                 "/api/v1/membership-requests/550e8400-e29b-41d4-a716-446655440000/approve",
++              payload: { founderJoinedOn: "2024-02-29", organizationTimeZone: "Africa/Dakar" },
+             });
+   
+           expect(response.statusCode).toBe(
+diff --git a/tests/integration/organization-settings/settings-types.http.test.ts b/tests/integration/organization-settings/settings-types.http.test.ts
+index c7bd85b..66c638c 100644
+--- a/tests/integration/organization-settings/settings-types.http.test.ts
++++ b/tests/integration/organization-settings/settings-types.http.test.ts
+@@ -1,3 +1,10 @@
++import { Member } from "../../../src/modules/members/domain/entities/member.js";
++import { MemberCode } from "../../../src/modules/members/domain/value-objects/member-code.js";
++import { MemberId } from "../../../src/modules/members/domain/value-objects/member-id.js";
++import { MemberUsername } from "../../../src/modules/members/domain/value-objects/member-username.js";
++import { OrganizationId } from "../../../src/modules/organizations/domain/value-objects/organization-id.js";
++import { FirebaseMemberRepository } from "../../../src/modules/members/infrastructure/repositories/firebase-member.repository.js";
++import { InMemoryMemberRepository } from "../../../src/modules/members/infrastructure/repositories/in-memory-member.repository.js";
+ import { randomUUID } from "node:crypto";
+ import type { InjectOptions } from "fastify";
+ import { afterAll, beforeEach, expect, it, vi } from "vitest";
+@@ -45,11 +52,26 @@ let onStart: (() => Promise<void>) | undefined;
+ const clock = { now: () => new Date(time) };
+ const settings = new OrganizationSettings(settingsStore, classifications, clock);
+ const types = new ContributionTypes(classifications, clock);
++const memberStores = new Map<string, InMemoryMemberRepository>();
++function memberStore(id: OrganizationId) {
++  if (firestore) return new FirebaseMemberRepository(id);
++  const store = memberStores.get(id.toString()) ?? new InMemoryMemberRepository(false);
++  memberStores.set(id.toString(), store);
++  return store;
++}
++async function legacyMember(organizationId: string, lastName: string) {
++  const id = MemberId.create();
++  await memberStore(OrganizationId.create(organizationId)).save(Member.create({
++    id, code: MemberCode.create("MBR-2026-000001"), firstName: "Test", lastName,
++    username: MemberUsername.create(randomUUID()), email: randomUUID() + "@example.test",
++  }));
++  return id.getValue();
++}
+ const fixture = authorizationFixture(auth, beforeTransaction(unit, async () => {
+   const hook = onStart;
+   onStart = undefined;
+   await hook?.();
+-}), undefined, undefined, undefined, undefined, undefined, {
++}), memberStore, undefined, undefined, undefined, undefined, {
+   categoryStore: classifications, settingsStore, categoryClock: clock,
+ });
+ const { app } = fixture;
+@@ -217,13 +239,10 @@ it("plans migrations without writes, prevents conflict, supports partial setting
+ it("enforces the historical civil bound and ignores legacy environment after the switch", async () => {
+   const a = await setup();
+   vi.stubEnv("IKBS_ORGANIZATION_CALENDARS", JSON.stringify([{ organizationId: a.org, timeZone: "Africa/Dakar" }]));
+-  const member = await call("POST", a.base + "/members", a.admin.headers, {
+-    firstName: "Test", lastName: "Calendrier", username: randomUUID(), email: randomUUID() + "@example.test",
+-  });
+-  expect(member.statusCode, member.body).toBe(201);
++  const memberId = await legacyMember(a.org, "Calendrier");
+   const category = await call("POST", a.base + "/member-categories", a.admin.headers, { name: "Adhésion" });
+   expect(category.statusCode, category.body).toBe(201);
+-  const assignment = a.base + "/members/" + member.json<TestBody>().id + "/category";
++  const assignment = a.base + "/members/" + memberId + "/category";
+   const assign = () => call("PUT", assignment, a.admin.headers, { categoryId: category.json<TestBody>().id, version: 0 });
+   expect((await assign()).json<TestBody>().error).toBe("ORGANIZATION_CALENDAR_UNAVAILABLE");
+   expect((await a.put({ version: 0, timeZone: "Africa/Dakar" })).statusCode).toBe(200);
+@@ -359,11 +378,8 @@ it.skipIf(!firestore)("preserves legacy event bytes during migration rollback an
+ it.skipIf(!firestore).each(["assignment", "replacement", "archive"])("serializes a timezone change against %s", async (operation) => {
+   time = "2026-11-28T23:30:00Z";
+   const a = await setup();
+-  const memberResult = await call("POST", a.base + "/members", a.admin.headers, {
+-    firstName: "Test", lastName: "Concurrence", username: randomUUID(), email: randomUUID() + "@example.test",
+-  });
+-  expect(memberResult.statusCode, memberResult.body).toBe(201);
+-  const member = a.base + "/members/" + memberResult.json<TestBody>().id;
++  const memberId = await legacyMember(a.org, "Concurrence");
++  const member = a.base + "/members/" + memberId;
+   const category = async (name: string) => {
+     const result = await call("POST", a.base + "/member-categories", a.admin.headers, { name });
+     expect(result.statusCode, result.body).toBe(201);
+@@ -391,12 +407,9 @@ it.skipIf(!firestore).each(["assignment", "replacement", "archive"])("serializes
+ 
+ it("archives an unclassified member without a persisted calendar", async () => {
+   const a = await setup();
+-  const member = await call("POST", a.base + "/members", a.admin.headers, {
+-    firstName: "Test", lastName: "Non classé", username: randomUUID(), email: randomUUID() + "@example.test",
+-  });
+-  expect(member.statusCode, member.body).toBe(201);
++  const memberId = await legacyMember(a.org, "Non classé");
+   const lifecycle = await a.account(["organization.read", "members.lifecycle"]);
+-  expect((await call("PATCH", a.base + "/members/" + member.json<TestBody>().id + "/status", lifecycle.headers,
++  expect((await call("PATCH", a.base + "/members/" + memberId + "/status", lifecycle.headers,
+     { expectedStatus: "ACTIVE", status: "ARCHIVED" })).statusCode).toBe(200);
+   expect(await settingsStore.read(a.org, "settings", "current")).toBeUndefined();
+ });
+@@ -404,14 +417,11 @@ it("archives an unclassified member without a persisted calendar", async () => {
+ it.skipIf(!firestore)("recomputes persistent calendar date after a transactional retry crossing midnight", async () => {
+   time = "2026-11-29T23:59:59Z";
+   const a = await setup();
+-  const member = await call("POST", a.base + "/members", a.admin.headers, {
+-    firstName: "Test", lastName: "Relance", username: randomUUID(), email: randomUUID() + "@example.test",
+-  });
+-  expect(member.statusCode, member.body).toBe(201);
++  const memberId = await legacyMember(a.org, "Relance");
+   const category = await call("POST", a.base + "/member-categories", a.admin.headers, { name: "Catégorie relance" });
+   expect(category.statusCode, category.body).toBe(201);
+   expect((await a.put({ version: 0, timeZone: "Africa/Dakar" })).statusCode).toBe(200);
+-  const base = a.base + "/members/" + member.json<TestBody>().id;
++  const base = a.base + "/members/" + memberId;
+   retryAt = "2026-11-30T00:00:01Z";
+   try {
+     expect((await call("PUT", base + "/category", a.admin.headers, { categoryId: category.json<TestBody>().id, version: 0 })).statusCode).toBe(200);
+diff --git a/tests/unit/members/application/create-member.use-case.test.ts b/tests/unit/members/application/create-member.use-case.test.ts
+index 225e823..5126e02 100644
+--- a/tests/unit/members/application/create-member.use-case.test.ts
++++ b/tests/unit/members/application/create-member.use-case.test.ts
+@@ -27,6 +27,8 @@ import {
+       new CreateMemberUseCase(
+         repository,
+         generator,
++        { resolveTimeZone: () => Promise.resolve("Africa/Dakar") },
++        { now: () => new Date("2026-12-10T12:00:00Z") },
+       );
+   
+     return {
+@@ -48,13 +50,14 @@ import {
+   
+           const member =
+             await useCase.execute({
++              joinedOn: "2024-02-29",
+               firstName: "Ibrahima",
+               lastName: "Diop",
+               username: "ibrahima.diop",
+               email:
+                 "IBRAHIMA@EXAMPLE.COM",
+               phone: "771234567",
+-            });
++            }, "organization", "operator");
+   
+           expect(member.id.getValue())
+             .toBeDefined();
+@@ -95,21 +98,23 @@ import {
+             createUseCase();
+   
+           await useCase.execute({
++            joinedOn: "2024-02-29",
+             firstName: "Ibrahima",
+             lastName: "Diop",
+             username: "ibrahima",
+             email:
+               "ibrahima@example.com",
+-          });
++          }, "organization", "operator");
+   
+           await expect(
+             useCase.execute({
++              joinedOn: "2024-02-29",
+               firstName: "Khalil",
+               lastName: "Diop",
+               username: "khalil",
+               email:
+                 "IBRAHIMA@EXAMPLE.COM",
+-            }),
++            }, "organization", "operator"),
+           ).rejects.toMatchObject({
+             code:
+               "MEMBER_EMAIL_ALREADY_EXISTS",
+@@ -124,23 +129,25 @@ import {
+             createUseCase();
+   
+           await useCase.execute({
++            joinedOn: "2024-02-29",
+             firstName: "Ibrahima",
+             lastName: "Diop",
+             username:
+               "ibrahima.diop",
+             email:
+               "ibrahima@example.com",
+-          });
++          }, "organization", "operator");
+   
+           await expect(
+             useCase.execute({
++              joinedOn: "2024-02-29",
+               firstName: "Autre",
+               lastName: "Membre",
+               username:
+                 " IBRAHIMA.DIOP ",
+               email:
+                 "autre@example.com",
+-            }),
++            }, "organization", "operator"),
+           ).rejects.toMatchObject({
+             code:
+               "MEMBER_USERNAME_ALREADY_EXISTS",
+@@ -161,6 +168,7 @@ import {
+   
+           const member =
+             await useCase.execute({
++              joinedOn: "2024-02-29",
+               firstName: "Ibrahima",
+               lastName: "Diop",
+               username: "ibrahima",
+@@ -185,7 +193,7 @@ import {
+                 latitude: 14.7167,
+                 longitude: -17.4677,
+               },
+-            });
++            }, "organization", "operator");
+   
+           expect(member.gender).toBe(
+             "MALE",
+diff --git a/tests/unit/members/domain/member-admission-calendar.test.ts b/tests/unit/members/domain/member-admission-calendar.test.ts
+new file mode 100644
+index 0000000..b662816
+--- /dev/null
++++ b/tests/unit/members/domain/member-admission-calendar.test.ts
+@@ -0,0 +1,37 @@
++import { expect, it } from "vitest";
++import { declareAdmission } from "../../../../src/modules/members/domain/value-objects/member-admission.js";
++import { midnight } from "../../../../src/modules/contribution-configurations/domain/window-instants.js";
++
++const now = new Date("2026-12-11T10:00:00Z");
++const admit = (date: string, zone = "Africa/Dakar") => declareAdmission(date, "2026-12-11", zone, "synthetic", now);
++
++it.each([
++  ["2026-12-10", "Africa/Dakar"],
++  ["2024-02-29", "Africa/Dakar"],
++  ["2011-12-29", "Pacific/Apia"],
++  ["2011-12-31", "Pacific/Apia"],
++  ["2026-12-11", "Africa/Dakar"],
++])("accepts the existing civil day %s in %s", (date, zone) => {
++  expect(admit(date, zone)).toMatchObject({ joinedOn: date, timeZone: zone, precision: "CIVIL_DATE" });
++});
++
++it.each([
++  ["2023-02-29", "Africa/Dakar"],
++  ["2011-12-30", "Pacific/Apia"],
++])("rejects the invalid or skipped day %s in %s", (date, zone) => {
++  expect(() => admit(date, zone)).toThrow(expect.objectContaining({ code: "MEMBER_ADMISSION_DATE_INVALID" }));
++});
++
++it.each([
++  ["2020-11-01", "America/Havana"], // Repeated midnight.
++  ["2018-11-04", "America/Sao_Paulo"], // Midnight advanced to 01:00.
++])("accepts %s in %s even without a unique midnight", (date, zone) => {
++  expect(() => midnight(date, zone)).toThrow();
++  const fact = admit(date, zone);
++  expect(fact).toMatchObject({ joinedOn: date, precision: "CIVIL_DATE" });
++  expect(fact).not.toHaveProperty("effectiveAt");
++});
++
++it("refuses a locally future date", () => {
++  expect(() => admit("2026-12-12")).toThrow(expect.objectContaining({ code: "MEMBER_ADMISSION_DATE_FUTURE" }));
++});

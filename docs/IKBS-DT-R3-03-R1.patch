@@ -1,0 +1,337 @@
+diff --git a/_guide/_simulation.md b/_guide/_simulation.md
+index 63ad19b..6c201bc 100644
+--- a/_guide/_simulation.md
++++ b/_guide/_simulation.md
+@@ -12,13 +12,14 @@ npm run seed:dev
+ 
+ ## Comptes de test au démarrage
+ 
+-Avec Auth et Firestore Emulator démarrés pour `demo-ikbs-l1a`, lancez
+-`docker compose up -d api`. Le profil Compose local initialise le super-admin
+-configuré dans `.env` et `demo.admin` (mot de passe
+-`DEV_ORGANIZATION_TEST_PASSWORD`). Il recrée l'organisation de démonstration
+-`D1000001` si elle manque. Consultez `docker compose logs api` pour vérifier
+-les deux messages `Local account ready`. Une collision avec une autre identité
+-ou organisation ou un émulateur indisponible laisse le démarrage en échec.
++Le démarrage normal laisse les deux initialisations désactivées. Pour une
++initialisation volontaire sur les émulateurs Docker de développement du projet
++`demo-ikbs-l1a`, fournir les paramètres synthétiques du compte demandé puis
++passer `IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=1` ou
++`IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=1` à Compose. Une variable absente ou
++égale à `0` désactive le mécanisme. Les autres valeurs sont refusées.
+ 
+-Les réglages locaux `IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0` et
+-`IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0` désactivent chacun leur initialisation.
++Pour retrouver un démarrage sans bootstrap, retirer les activations de la
++configuration et recréer le conteneur de développement. Un redémarrage simple
++réutilise l'environnement du conteneur. Le seed volontaire
++`npm run seed:dev-users` conserve son rôle et exige les émulateurs locaux.
+diff --git a/docker-compose.override.yml b/docker-compose.override.yml
+index 73ad0b1..6d466c1 100644
+--- a/docker-compose.override.yml
++++ b/docker-compose.override.yml
+@@ -21,15 +21,13 @@ services:
+       FIREBASE_AUTH_EMULATOR_HOST: host.docker.internal:19099
+       MEMBERSHIP_REQUEST_REPOSITORY: FIREBASE
+       APP_PUBLIC_URL: "${APP_PUBLIC_URL:-http://localhost:3000}"
+-      IKBS_DEV_BOOTSTRAP_SUPER_ADMIN: "${IKBS_DEV_BOOTSTRAP_SUPER_ADMIN:-1}"
+-      IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN: "${IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN:-1}"
+       AUTH_RATE_LIMIT_KEY: "${DEV_AUTH_RATE_LIMIT_KEY:?Variable locale requise}"
+-      DEV_SUPER_ADMIN_FIRST_NAME: "${DEV_SUPER_ADMIN_FIRST_NAME:?Variable locale requise}"
+-      DEV_SUPER_ADMIN_LAST_NAME: "${DEV_SUPER_ADMIN_LAST_NAME:?Variable locale requise}"
+-      DEV_SUPER_ADMIN_EMAIL: "${DEV_SUPER_ADMIN_EMAIL:?Variable locale requise}"
+-      DEV_SUPER_ADMIN_USERNAME: "${DEV_SUPER_ADMIN_USERNAME:?Variable locale requise}"
+-      DEV_SUPER_ADMIN_PASSWORD: "${DEV_SUPER_ADMIN_PASSWORD:?Variable locale requise}"
+-      DEV_ORGANIZATION_TEST_PASSWORD: "${DEV_ORGANIZATION_TEST_PASSWORD:?Variable locale requise}"
++      DEV_SUPER_ADMIN_FIRST_NAME: "${DEV_SUPER_ADMIN_FIRST_NAME:-}"
++      DEV_SUPER_ADMIN_LAST_NAME: "${DEV_SUPER_ADMIN_LAST_NAME:-}"
++      DEV_SUPER_ADMIN_EMAIL: "${DEV_SUPER_ADMIN_EMAIL:-}"
++      DEV_SUPER_ADMIN_USERNAME: "${DEV_SUPER_ADMIN_USERNAME:-}"
++      DEV_SUPER_ADMIN_PASSWORD: "${DEV_SUPER_ADMIN_PASSWORD:-}"
++      DEV_ORGANIZATION_TEST_PASSWORD: "${DEV_ORGANIZATION_TEST_PASSWORD:-}"
+ 
+     ports: !override
+       - "127.0.0.1:${PORT:-3000}:3000"
+@@ -42,4 +40,4 @@ services:
+       - node_modules:/app/node_modules
+ 
+ volumes:
+-  node_modules:
+\ No newline at end of file
++  node_modules:
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 85c4232..7fcf16e 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -10,7 +10,11 @@ services:
+     env_file:
+       - .env.docker
+ 
++    environment:
++      IKBS_DEV_BOOTSTRAP_SUPER_ADMIN: "${IKBS_DEV_BOOTSTRAP_SUPER_ADMIN-0}"
++      IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN: "${IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN-0}"
++
+     ports:
+       - "${PORT:-3000}:3000"
+ 
+-    restart: unless-stopped
+\ No newline at end of file
++    restart: unless-stopped
+diff --git a/src/app/dev-users.ts b/src/app/dev-users.ts
+index beacbe9..3e58bcd 100644
+--- a/src/app/dev-users.ts
++++ b/src/app/dev-users.ts
+@@ -1,3 +1,4 @@
++import { requireDevBootstrapTarget } from "../config/dev-bootstrap.js";
+ import { devOrganization } from "./dev-organization.js";
+ import { Organization } from "../modules/organizations/domain/entities/organization.js";
+ import { OrganizationId } from "../modules/organizations/domain/value-objects/organization-id.js";
+@@ -26,22 +27,23 @@ const accountSchema = z.object({
+ type Account = z.infer<typeof accountSchema>;
+ 
+ async function localRepositories() {
+-  if (process.env.NODE_ENV !== "development" || process.env.IKBS_DOCKER_FIRESTORE_EMULATOR !== "1" ||
+-      process.env.AUTH_BACKEND !== "FIREBASE" || process.env.FIREBASE_AUTH_EMULATOR_HOST !== "host.docker.internal:19099") {
+-    throw new Error("Local emulator bootstrap required");
++  const target = requireDevBootstrapTarget(process.env);
++  const url = target.kind === "docker" ? "http://host.docker.internal:4400/emulators"
++    : "http://" + target.authHost + "/emulator/v1/projects/" + FIRESTORE_TEST_PROJECT + "/config";
++  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(3000) });
++  if (!response.ok) throw new Error("Local emulator unavailable");
++  if (target.kind === "docker") {
++    z.object({
++      auth: z.object({ host: z.literal("127.0.0.1"), port: z.literal(19099) }),
++      firestore: z.object({ host: z.literal("127.0.0.1"), port: z.literal(18081) }),
++    }).parse(await response.json());
+   }
+   const firestore = getFirebaseFirestore();
+-  const response = await fetch("http://host.docker.internal:4400/emulators", {
+-    redirect: "error", signal: AbortSignal.timeout(3000),
+-  });
+-  if (!response.ok) throw new Error("Local emulator hub unavailable");
+-  z.object({
+-    auth: z.object({ host: z.literal("127.0.0.1"), port: z.literal(19099) }),
+-    firestore: z.object({ host: z.literal("127.0.0.1"), port: z.literal(18081) }),
+-  }).parse(await response.json());
+-  const auth = getAuth(getApp("ikbs-firestore-docker"));
++  const app = getApp(target.appName);
++  if (app.options.projectId !== FIRESTORE_TEST_PROJECT) throw new Error("Unexpected local Firebase project");
++  const auth = getAuth(app);
+   const store = new FirebaseAuthStore(firestore);
+-  return { auth, firestore, identities: new StoredIdentities(store), authorization: new StoredAuthorization(store) };
++  return { auth, authHost: target.authHost, firestore, identities: new StoredIdentities(store), authorization: new StoredAuthorization(store) };
+ }
+ 
+ async function provision(repositories: Awaited<ReturnType<typeof localRepositories>>,
+@@ -79,7 +81,7 @@ async function provision(repositories: Awaited<ReturnType<typeof localRepositori
+   });
+ 
+   const verifier = new FirebaseCredentialVerifier(
+-    new URL("http://host.docker.internal:19099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake"),
++    new URL("http://" + repositories.authHost + "/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake"),
+     FIRESTORE_TEST_PROJECT, token => auth.verifyIdToken(token),
+   );
+   if (user.disabled) await auth.updateUser(id, { disabled: false, password: account.password });
+@@ -93,17 +95,40 @@ async function provision(repositories: Awaited<ReturnType<typeof localRepositori
+   if (verified.kind !== "verified" || verified.subject !== id) throw new Error("Local credentials could not be verified");
+ }
+ 
+-export async function bootstrapDevSuperAdmin(): Promise<void> {
+-  const account = accountSchema.parse({
++function superAdminAccount() {
++  return accountSchema.parse({
+     firstName: process.env.DEV_SUPER_ADMIN_FIRST_NAME, lastName: process.env.DEV_SUPER_ADMIN_LAST_NAME,
+     email: process.env.DEV_SUPER_ADMIN_EMAIL, username: process.env.DEV_SUPER_ADMIN_USERNAME,
+     password: process.env.DEV_SUPER_ADMIN_PASSWORD,
+   });
++}
++
++function organizationAccounts(adminOnly: boolean) {
++  const fixtures = [
++    { username: "demo.admin", firstName: "Admin", role: "ORGANIZATION_ADMIN" },
++    { username: "demo.membre1", firstName: "Membre Un", role: "MEMBER" },
++    { username: "demo.membre2", firstName: "Membre Deux", role: "MEMBER" },
++  ] as const;
++  return (adminOnly ? fixtures.slice(0, 1) : fixtures).map((fixture) => ({
++    role: fixture.role,
++    account: accountSchema.parse({ ...fixture, lastName: "Démo", email: fixture.username + "@example.test",
++      password: process.env.DEV_ORGANIZATION_TEST_PASSWORD }),
++  }));
++}
++
++export function validateDevBootstrapAccounts(superAdmin: boolean, organizationAdmin: boolean): void {
++  if (superAdmin) superAdminAccount();
++  if (organizationAdmin) organizationAccounts(true);
++}
++
++export async function bootstrapDevSuperAdmin(): Promise<void> {
++  const account = superAdminAccount();
+   await provision(await localRepositories(), "ikbs-dev-super-admin", account,
+     { platformRole: "SUPER_ADMIN", globalPermissions: [], memberships: [] });
+ }
+ 
+ async function seedDevOrganizationAccounts(adminOnly: boolean): Promise<void> {
++  const fixtures = organizationAccounts(adminOnly);
+   const repositories = await localRepositories();
+   const organization = await firebaseTransaction(repositories.firestore, async () => {
+     const repository = new FirebaseOrganizationRepository();
+@@ -120,18 +145,11 @@ async function seedDevOrganizationAccounts(adminOnly: boolean): Promise<void> {
+     await repository.save(created);
+     return created;
+   });
+-  for (const fixture of [
+-    { username: "demo.admin", firstName: "Admin", role: "ORGANIZATION_ADMIN" },
+-    { username: "demo.membre1", firstName: "Membre Un", role: "MEMBER" },
+-    { username: "demo.membre2", firstName: "Membre Deux", role: "MEMBER" },
+-  ] as const) {
+-    if (adminOnly && fixture.role !== "ORGANIZATION_ADMIN") continue;
+-    const account = accountSchema.parse({ ...fixture, lastName: "Démo", email: fixture.username + "@example.test",
+-      password: process.env.DEV_ORGANIZATION_TEST_PASSWORD });
+-    await provision(repositories, "ikbs-dev-" + fixture.username, account, {
++  for (const { account, role } of fixtures) {
++    await provision(repositories, "ikbs-dev-" + account.username, account, {
+       platformRole: null, globalPermissions: [],
+-      memberships: [{ organizationId: organization.id.toString(), active: true, role: fixture.role,
+-        permissions: fixture.role === "MEMBER" ? ["organization.read"] : [] }],
++      memberships: [{ organizationId: organization.id.toString(), active: true, role,
++        permissions: role === "MEMBER" ? ["organization.read"] : [] }],
+     });
+   }
+ }
+diff --git a/src/app/server.ts b/src/app/server.ts
+index d031160..7398f41 100644
+--- a/src/app/server.ts
++++ b/src/app/server.ts
+@@ -1,17 +1,26 @@
+ import { setTimeout as delay } from "node:timers/promises";
+ import { buildApp } from "./app.js";
++import { enabledDevBootstraps } from "../config/dev-bootstrap.js";
+ import { env } from "../config/env.js";
+ 
+-import { bootstrapDevOrganizationAdmin, bootstrapDevSuperAdmin } from "./dev-users.js";
+-
+-const app = buildApp();
++import { bootstrapDevOrganizationAdmin, bootstrapDevSuperAdmin, validateDevBootstrapAccounts } from "./dev-users.js";
+ 
+ const start = async (): Promise<void> => {
++  let enabled: ReturnType<typeof enabledDevBootstraps>;
++  try {
++    enabled = enabledDevBootstraps(process.env);
++    validateDevBootstrapAccounts(enabled.has("IKBS_DEV_BOOTSTRAP_SUPER_ADMIN"), enabled.has("IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN"));
++  } catch {
++    console.error("Development bootstrap configuration refused. Verify flags, emulator target and synthetic accounts.");
++    process.exitCode = 1;
++    return;
++  }
++  const app = buildApp();
+   for (const [flag, name, bootstrap] of [
+     ["IKBS_DEV_BOOTSTRAP_SUPER_ADMIN", "super-admin", bootstrapDevSuperAdmin],
+     ["IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN", "organization admin", bootstrapDevOrganizationAdmin],
+   ] as const) {
+-    if (process.env[flag] !== "1") continue;
++    if (!enabled.has(flag)) continue;
+     for (let attempt = 1; ; attempt += 1) {
+       try {
+         await bootstrap();
+@@ -37,4 +46,4 @@ const start = async (): Promise<void> => {
+   }
+ };
+ 
+-void start();
+\ No newline at end of file
++void start();
+diff --git a/src/config/dev-bootstrap.ts b/src/config/dev-bootstrap.ts
+new file mode 100644
+index 0000000..d58b688
+--- /dev/null
++++ b/src/config/dev-bootstrap.ts
+@@ -0,0 +1,38 @@
++import { FIRESTORE_TEST_PROJECT, isTestRuntime, requireFirestoreTestHost } from "./firebase-test-environment.js";
++
++const flags = ["IKBS_DEV_BOOTSTRAP_SUPER_ADMIN", "IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN"] as const;
++type BootstrapFlag = typeof flags[number];
++
++export function requireDevBootstrapTarget(environment: NodeJS.ProcessEnv) {
++  if (environment.FIREBASE_PROJECT_ID !== FIRESTORE_TEST_PROJECT || environment.AUTH_BACKEND !== "FIREBASE" ||
++      ["FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY", "FIREBASE_CONFIG", "FIREBASE_AUTH_API_KEY",
++        "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_APPLICATION_CREDENTIALS_JSON", "FIREBASE_TOKEN"]
++        .some((name) => environment[name] !== undefined)) {
++    throw new Error("Development bootstrap requires synthetic Firebase emulator configuration");
++  }
++
++  const authHost = environment.FIREBASE_AUTH_EMULATOR_HOST;
++  if (environment.NODE_ENV === "development" && !isTestRuntime(environment) &&
++      environment.IKBS_DOCKER_FIRESTORE_EMULATOR === "1" &&
++      environment.FIRESTORE_EMULATOR_HOST === "host.docker.internal:18081" && authHost === "host.docker.internal:19099") {
++    return { kind: "docker", appName: "ikbs-firestore-docker", authHost } as const;
++  }
++
++  if (environment.NODE_ENV === "test" && environment.IKBS_DOCKER_FIRESTORE_EMULATOR === undefined &&
++      authHost === "127.0.0.1:19098" && requireFirestoreTestHost(environment) === "127.0.0.1:18082") {
++    return { kind: "test", appName: "ikbs-firestore-test", authHost } as const;
++  }
++
++  throw new Error("Development bootstrap target is not authorized");
++}
++
++export function enabledDevBootstraps(environment: NodeJS.ProcessEnv): ReadonlySet<BootstrapFlag> {
++  const enabled = new Set<BootstrapFlag>();
++  for (const flag of flags) {
++    const value = environment[flag];
++    if (value === "1") enabled.add(flag);
++    else if (value !== undefined && value !== "0") throw new Error("Invalid " + flag + " configuration (expected 0 or 1)");
++  }
++  if (enabled.size > 0) requireDevBootstrapTarget(environment);
++  return enabled;
++}
+diff --git a/tests/unit/config/dev-bootstrap.test.ts b/tests/unit/config/dev-bootstrap.test.ts
+new file mode 100644
+index 0000000..870166c
+--- /dev/null
++++ b/tests/unit/config/dev-bootstrap.test.ts
+@@ -0,0 +1,45 @@
++import { expect, it } from "vitest";
++import { enabledDevBootstraps, requireDevBootstrapTarget } from "../../../src/config/dev-bootstrap.js";
++
++const superAdmin = "IKBS_DEV_BOOTSTRAP_SUPER_ADMIN";
++const organization = "IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN";
++const local = {
++  NODE_ENV: "test", AUTH_BACKEND: "FIREBASE", FIREBASE_PROJECT_ID: "demo-ikbs-l1a",
++  FIRESTORE_EMULATOR_HOST: "127.0.0.1:18082", FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:19098",
++};
++
++it("disables absent and zero flags without requiring Firebase", () => {
++  expect(enabledDevBootstraps({})).toEqual(new Set());
++  expect(enabledDevBootstraps({ [superAdmin]: "0", [organization]: "0" })).toEqual(new Set());
++});
++
++it.each(["", "false", "true", " 1", "0 ", "2"])("rejects the ambiguous flag %j for both accounts", (value) => {
++  for (const flag of [superAdmin, organization]) {
++    expect(() => enabledDevBootstraps({ ...local, [flag]: value })).toThrow("Invalid " + flag);
++  }
++});
++
++it("accepts each bootstrap independently and also both on synthetic emulators", () => {
++  expect(enabledDevBootstraps({ ...local, [superAdmin]: "1" })).toEqual(new Set([superAdmin]));
++  expect(enabledDevBootstraps({ ...local, [organization]: "1" })).toEqual(new Set([organization]));
++  expect(enabledDevBootstraps({ ...local, [superAdmin]: "1", [organization]: "1" })).toEqual(new Set([superAdmin, organization]));
++});
++
++it.each([
++  { NODE_ENV: "production" },
++  { FIREBASE_PROJECT_ID: "other-project" },
++  { FIRESTORE_EMULATOR_HOST: "host.docker.internal:18081" },
++  { FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:19099" },
++  { FIREBASE_PRIVATE_KEY: "synthetic-marker" },
++  { GOOGLE_APPLICATION_CREDENTIALS: "/synthetic-path" },
++  { FIREBASE_AUTH_API_KEY: "" },
++])("refuses a conflicting environment before activation: %j", (override) => {
++  expect(() => enabledDevBootstraps({ ...local, ...override, [superAdmin]: "1" })).toThrow();
++});
++
++it("keeps the validated local Docker emulator target", () => {
++  expect(requireDevBootstrapTarget({
++    ...local, NODE_ENV: "development", IKBS_DOCKER_FIRESTORE_EMULATOR: "1",
++    FIRESTORE_EMULATOR_HOST: "host.docker.internal:18081", FIREBASE_AUTH_EMULATOR_HOST: "host.docker.internal:19099",
++  })).toMatchObject({ kind: "docker", authHost: "host.docker.internal:19099" });
++});

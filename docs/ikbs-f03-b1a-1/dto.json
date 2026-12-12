@@ -1,0 +1,18 @@
+{
+  "create": {
+    "firstName": "Awa",
+    "lastName": "Exemple",
+    "email": "awa@example.test",
+    "username": "awa-exemple",
+    "joinedOn": "2024-02-29"
+  },
+  "detail": {
+    "id": "b9145221-615b-4ba9-8e2b-532902749f3d",
+    "code": "MBR-2026-000001",
+    "firstName": "Awa",
+    "lastName": "Exemple",
+    "status": "ACTIVE",
+    "joinedOn": "2024-02-29"
+  },
+  "legacyDate": { "joinedOn": null }
+}

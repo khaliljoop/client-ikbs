@@ -1,0 +1,40 @@
+
+memory
+ Test Files  56 passed | 2 skipped (58)
+      Tests  307 passed | 23 skipped (330)
+
+firebase
+Calendar migration refused: Invalid configuration, target or operation.
+ FAIL  tests/integration/commissions/commission.http.test.ts > secures and versions the private commission register, including concurrent mutations
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+Calendar migration refused: Invalid configuration, target or operation.
+ Test Files  2 failed | 62 passed (64)
+      Tests  2 failed | 366 passed (368)
+
+Contrôles statiques backend/frontend
+0
+0
+ℹ tests 32
+ℹ pass 31
+ℹ fail 0
+ℹ skipped 1
+
+Chrome
+PASS R2-FE06 R2-FE09
+PASS FE04 FE17
+PASS FE16 R2-FE01 R2-FE02 R2-FE03
+PASS FE09
+PASS FE22
+PASS R2-FE04
+PASS FE21
+PASS FE05 R2-FE08
+PASS FE19 FE20
+PASS FE18 R2-FE07 R2-FE10
+PASS R2-FE05
+
+Compose jetable
+Compose fusionné : env_file 1/1 remplacé par 0/0 ; shell 0 prime sur interpolation 1.
+HTTP 200
+HTTP 200
+HTTP 200
+Démarrage, recréation et redémarrage sans surcharge des flags : vérifiés.

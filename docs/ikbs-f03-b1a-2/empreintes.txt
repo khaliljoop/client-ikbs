@@ -1,0 +1,4 @@
+aa5e712543c27b79c68820efaa72fbe9be70bbbce617989e6ceba01447312002  docs/IKBS-F03-B1a-2-BE.patch
+492feebecf964151151657d2713fcd7afaa503ba7811d197726e7bb1b4c6b5da  docs/IKBS-F03-B1a-2-FE.patch
+2a3c080833f2259e11bd222b5ef7d5ebfbc80b40e157ed18f8d022b370cfea96  docs/ikbs-f03-b1a-2/base-be.sha256
+fa7db602f75a2eb84cfc1cb633de4146a1ad0336584be113447a4b7749bcec89  docs/ikbs-f03-b1a-2/base-fe.sha256

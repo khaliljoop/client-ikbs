@@ -61,9 +61,13 @@ export function listMembershipRequests(page: number, status: RequestStatus | "",
   );
 }
 
-export function reviewMembershipRequest(id: string, action: "approve" | "reject", reason?: string) {
+type FounderAdmission = { founderJoinedOn: string; organizationTimeZone: string };
+
+export function reviewMembershipRequest(id: string, action: "approve", admission: FounderAdmission): Promise<MembershipRequest>;
+export function reviewMembershipRequest(id: string, action: "reject", reason?: string): Promise<MembershipRequest>;
+export function reviewMembershipRequest(id: string, action: "approve" | "reject", input?: FounderAdmission | string) {
   return apiClient<MembershipRequest>(base + "/" + encodeURIComponent(id) + "/" + action, {
-    method: "PATCH", ...(action === "reject" && { body: JSON.stringify(reason ? { reason } : {}) }),
+    method: "PATCH", body: JSON.stringify(typeof input === "string" ? { reason: input } : input ?? {}),
   });
 }
 
@@ -86,6 +90,9 @@ export function membershipRequestError(error: unknown) {
     if (error.code === "APPLICANT_ACCOUNT_UNAVAILABLE") return "Le compte du demandeur est indisponible ou son adresse a changé.";
     if (error.status === 401) return "Reconnectez-vous pour continuer.";
     if (error.status === 403) return "Votre compte ne peut pas effectuer cette action.";
+    if (error.code === "INVALID_FOUNDER_ADMISSION") return "Vérifiez la date d’adhésion et le fuseau IANA.";
+    if (error.code === "MEMBER_ADMISSION_DATE_INVALID") return "La date réelle d’adhésion est invalide ou inexistante dans le fuseau de l’organisation.";
+    if (error.code === "MEMBER_ADMISSION_DATE_FUTURE") return "La date d’adhésion ne peut pas être future.";
     if (error.status === 400) return "Vérifiez les données saisies.";
     if (error.status === 409) return "La demande est en conflit avec son état actuel. Actualisez la liste.";
   }

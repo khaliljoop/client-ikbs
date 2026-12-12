@@ -1,0 +1,10 @@
+ℹ tests 32
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 2029.222416
+✓ Compiled successfully in 5.7s
+✓ Generating static pages using 7 workers (17/17) in 204ms

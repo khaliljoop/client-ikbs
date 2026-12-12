@@ -1,0 +1,12 @@
+422d45cc5d0de6fbbcf01e4bdab422b9583ce21ac3a6d8e62ed7e5a053bcf922  docs/IKBS-F03-B1a-2-R1-BE-CONSOLIDE.patch
+7413814d57ff9dae87a5b91e9d4cb7a9379ca54a255bd813c246a4ad933a8a5b  docs/IKBS-F03-B1a-2-R1-BE.patch
+0d61bd8f430bd31184dbb5f2967c28e0f3e9816789bf50a3707f61c8b7ad6c0d  docs/IKBS-F03-B1a-2-R1-FE-CONSOLIDE.patch
+092fd1006a45729319051ad2c07fe58bc789e8a75a2434847656c033335f6658  docs/IKBS-F03-B1a-2-R1-FE.patch
+a2d5f786d101d0d4ba6dab7a008926ba475dd56b3a3ad5a76082ea1863f82632  docs/ikbs-f03-b1a-2-r1/A-be.sha256
+bfeb756ecf5a30a1f87b9706fb6bcbd9f62518e6fbc759c0f8bb374aca3b5254  docs/ikbs-f03-b1a-2-r1/A-fe.sha256
+f7810b119b53dfe72eb58ac59db6d0b65aa7249ecaf5e3e3a21e73605bb1c7c7  docs/ikbs-f03-b1a-2-r1/B-be.sha256
+5acdec3c76e176f712eafb257cf4a5cbf74a9b89e563e093e1ad968e8874f948  docs/ikbs-f03-b1a-2-r1/B-fe.sha256
+2a3c080833f2259e11bd222b5ef7d5ebfbc80b40e157ed18f8d022b370cfea96  docs/ikbs-f03-b1a-2-r1/REF-be.sha256
+fa7db602f75a2eb84cfc1cb633de4146a1ad0336584be113447a4b7749bcec89  docs/ikbs-f03-b1a-2-r1/REF-fe.sha256
+3737cc6c74cc3ba9461d3c001631e297d4e0bd53a23b5dccb45a184ddf0da616  docs/ikbs-f03-b1a-2-r1/REF-be.files
+c6bdfc33c94d5c0f8e83d92a87f404155dfc21f9f58c9dabf82bb61ab1688dd6  docs/ikbs-f03-b1a-2-r1/REF-fe.files

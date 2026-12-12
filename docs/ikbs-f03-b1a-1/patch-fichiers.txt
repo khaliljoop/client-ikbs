@@ -1,0 +1,30 @@
+ src/app/app.ts                                     |    2 -
+ .../members/application/use-cases/create-member.ts |   16 +++++
+ src/modules/members/domain/entities/member.ts      |    8 +++
+ .../domain/value-objects/member-admission.ts       |   27 +++++++++
+ .../infrastructure/firebase/member.mapper.ts       |    6 ++
+ .../repositories/firebase-member.repository.ts     |   12 +++-
+ src/modules/members/presentation/member.routes.ts  |    9 ++-
+ .../commissions/function-reference.http.test.ts    |    6 +-
+ .../configurations.http.test.ts                    |    7 +-
+ .../member-categories/categories.http.test.ts      |   16 ++++-
+ tests/integration/members/directory.http.test.ts   |   60 ++++++++++++++++++--
+ .../access-email.emulator.test.ts                  |    6 ++
+ .../settings-types.http.test.ts                    |   52 ++++++++++-------
+ .../application/create-member.use-case.test.ts     |   20 +++++--
+ 14 files changed, 195 insertions(+), 52 deletions(-)
+1	1	src/app/app.ts
+16	0	src/modules/members/application/use-cases/create-member.ts
+8	0	src/modules/members/domain/entities/member.ts
+27	0	src/modules/members/domain/value-objects/member-admission.ts
+5	1	src/modules/members/infrastructure/firebase/member.mapper.ts
+10	2	src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+6	3	src/modules/members/presentation/member.routes.ts
+4	2	tests/integration/commissions/function-reference.http.test.ts
+4	3	tests/integration/contribution-configurations/configurations.http.test.ts
+11	5	tests/integration/member-categories/categories.http.test.ts
+53	7	tests/integration/members/directory.http.test.ts
+5	1	tests/integration/membership-requests/access-email.emulator.test.ts
+31	21	tests/integration/organization-settings/settings-types.http.test.ts
+14	6	tests/unit/members/application/create-member.use-case.test.ts
+1598f48ad26ed6f1e8968ba26d7a5919495d88dde730ef82f0b029a4ea270316  docs/IKBS-F03-B1a-1.patch

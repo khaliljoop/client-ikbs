@@ -1,0 +1,1946 @@
+diff --git a/src/app/app.ts b/src/app/app.ts
+index 6a65d77..ab4ed43 100644
+--- a/src/app/app.ts
++++ b/src/app/app.ts
+@@ -1,3 +1,4 @@
++import { organizationDecision } from "../modules/authorization/presentation/business-access.js";
+ import { roleAssignmentRoutes } from "../modules/authorization/presentation/role-assignment.routes.js";
+ import { organizationRoleRoutes } from "../modules/authorization/presentation/organization-role.routes.js";
+ import { FirebaseOrganizationRoleRepository, MemoryOrganizationRoleRepository } from "../modules/authorization/infrastructure/organization-role-repositories.js";
+@@ -160,7 +161,26 @@ export function buildApp(options: { auth?: AuthService; authorization?: (organiz
+         container.organizations
+           .deleteOrganizationController,
+       );
+-      memberRoutes(instance, memberRepository, memberCodeGenerator, options.organizationCalendar ?? settings, clock, categories, retryCategory);
++      memberRoutes(instance, memberRepository, memberCodeGenerator, options.organizationCalendar ?? settings, clock, categories, retryCategory, container.auth?.approvalAccess);
++      instance.get<{ Params: { id: string } }>("/organizations/:id/members/me/commissions", async (request) => {
++        const { linkedMemberId } = organizationDecision(request);
++        if (!linkedMemberId) return { items: [] };
++        const organizationId = request.params.id;
++        const own = [];
++        for (const commission of await commissionRepository.list(organizationId, "ACTIVE")) {
++          const { name, id: commissionId } = commission.toRecord();
++          const scope = { organizationId, commissionId };
++          const participationId = await participationRepository.openId(scope, linkedMemberId);
++          if (!participationId) continue;
++          const participation = await participationRepository.find(scope, participationId);
++          const record = participation?.toRecord();
++          if (!record || record.memberId !== linkedMemberId || record.endedAt !== null) continue;
++          const functions = (await mandates.list(scope, participationId)).filter(item => item.isEffective)
++            .map(({ id, name: functionName }) => ({ id, name: functionName }));
++          own.push({ id: commissionId, name, functions });
++        }
++        return { items: own };
++      });
+       memberCategoryRoutes(instance, categories, retryCategory);
+       settingsRoutes(instance, settings, retryCategory);
+       const configurations = new ContributionConfigurations(classifications, types, settings, clock);
+diff --git a/src/modules/auth/application/approval-access.ts b/src/modules/auth/application/approval-access.ts
+index 05595d8..56ed52a 100644
+--- a/src/modules/auth/application/approval-access.ts
++++ b/src/modules/auth/application/approval-access.ts
+@@ -1,6 +1,8 @@
+ export interface ApprovalAccess {
+-  prepareNewAccount(id: string, email: string, displayName: string): Promise<() => Promise<void>>;
+-  sendAccessEmail(id: string, email: string, mayCreate: boolean, reference?: string, trackingCode?: string): Promise<void>;
++  prepareMemberUsername?(id: string, candidates: readonly string[]): Promise<{ username: string; save: () => Promise<void> } | null>;
++  hasMemberUsernameReservation?(id: string, username: string): Promise<boolean>;
++  prepareNewAccount(id: string, email: string, displayName: string, reservedUsername?: string): Promise<() => Promise<void>>;
++  sendAccessEmail(id: string, email: string, mayCreate: boolean, reference?: string, trackingCode?: string, organizationName?: string): Promise<void>;
+ }
+ 
+ export function enrollmentAccountId(requestId: string) {
+diff --git a/src/modules/auth/infrastructure/auth-factory.ts b/src/modules/auth/infrastructure/auth-factory.ts
+index 60e1753..f34822a 100644
+--- a/src/modules/auth/infrastructure/auth-factory.ts
++++ b/src/modules/auth/infrastructure/auth-factory.ts
+@@ -7,7 +7,7 @@ import { AuthService } from "../application/auth-service.js";
+ import { FirebaseAuthStore } from "./auth-store.js";
+ import { sessionSecrets, StoredIdentities, StoredLoginLimiter, StoredSessions } from "./auth-repositories.js";
+ import { PublicEmailVerification } from "../application/public-email-verification.js";
+-import { createApprovalEmail, createVerificationEmail } from "./verification-email.js";
++import { createApprovalEmail, createVerificationEmail, type ApprovalEmail } from "./verification-email.js";
+ import { firebasePasswordReset } from "./firebase-password-reset.js";
+ import { FirebaseApprovalAccess } from "./firebase-approval-access.js";
+ import { FirebaseCredentialVerifier } from "./firebase-credential-verifier.js";
+@@ -25,7 +25,7 @@ const configuration = z.object({
+   FIREBASE_AUTH_API_KEY: z.string().min(1).optional(),
+ }).refine((value) => value.AUTH_IDLE_SECONDS <= value.AUTH_ABSOLUTE_SECONDS);
+ 
+-export function createAuthService(): AuthService | undefined {
++export function createAuthService(approvalSender?: (email: ApprovalEmail) => Promise<void>): AuthService | undefined {
+   const parsed = configuration.safeParse(process.env);
+   if (!parsed.success) throw new Error("Invalid authentication configuration");
+   const config = parsed.data;
+@@ -81,7 +81,7 @@ export function createAuthService(): AuthService | undefined {
+     Date.now,
+     config.AUTH_IDLE_SECONDS * 1000,
+     config.AUTH_ABSOLUTE_SECONDS * 1000,
+-    new FirebaseApprovalAccess(admin, identities, "https://securetoken.google.com/" + project, approvalLoginUrl, createApprovalEmail(process.env), authHost),
++    new FirebaseApprovalAccess(admin, identities, "https://securetoken.google.com/" + project, approvalLoginUrl, approvalSender ?? createApprovalEmail(process.env), authHost),
+     sendVerification && new PublicEmailVerification(store, config.AUTH_RATE_LIMIT_KEY, sendVerification,
+       Date.now, publicUrl),
+     firebasePasswordReset(endpoint),
+diff --git a/src/modules/auth/infrastructure/auth-repositories.ts b/src/modules/auth/infrastructure/auth-repositories.ts
+index a84ef0e..a972f94 100644
+--- a/src/modules/auth/infrastructure/auth-repositories.ts
++++ b/src/modules/auth/infrastructure/auth-repositories.ts
+@@ -31,6 +31,7 @@ const identitySchema = z.object({
+   epoch: z.int().nonnegative(),
+ });
+ const pointer = z.object({ identityId: z.string().min(1) });
++const reservation = z.strictObject({ reservedFor: z.string().min(1) });
+ const sessionSchema = z.object({
+   identityId: z.string().min(1),
+   epoch: z.int().nonnegative(),
+@@ -53,7 +54,7 @@ export class StoredIdentities implements IdentityRepository {
+ 
+   async resolve(alias: string) {
+     const link = await this.store.read(aliasPath(normalizeAlias(alias)));
+-    if (link === undefined) return null;
++    if (link === undefined || reservation.safeParse(link).success) return null;
+     const identity = await this.find(pointer.parse(link).identityId);
+     if (!identity) return null;
+     const subject = await this.store.read(subjectPath(identity));
+@@ -81,14 +82,37 @@ export class StoredIdentities implements IdentityRepository {
+     });
+   }
+ 
++  async hasMemberUsernameReservation(id: string, username: string): Promise<boolean> {
++    const result = reservation.safeParse(await this.store.read(aliasPath(normalizeAlias(username))));
++    return result.success && result.data.reservedFor === id;
++  }
++
++  async prepareMemberUsername(id: string, candidates: readonly string[]) {
++    for (const username of candidates) {
++      const key = aliasPath(normalizeAlias(username));
++      const existing = await this.store.read(key);
++      if (existing === undefined) return { username, save: () => this.store.write(key, { reservedFor: id }) };
++    }
++    return null;
++  }
++
+   // The caller performs the reads and later invokes the writes in the same authorized unit of work.
+-  async prepareRegistration(input: Identity) {
++  async prepareRegistration(input: Identity, requireReservation = false) {
+     const identity = identitySchema.parse(input);
+     identity.email = normalizeAlias(identity.email);
+     identity.username = identity.username === null ? null : normalizeAlias(identity.username);
+     const [record, ...links] = identityRegistrationPaths(identity);
+     const existing = await Promise.all([record, ...links].map((path) => this.store.read(path)));
+-    if (existing.some((value) => value !== undefined)) return null;
++    const usernameKey = identity.username === null ? null : aliasPath(identity.username);
++    if (requireReservation && !usernameKey) return null;
++    if (existing.some((value, index) => {
++      const key = [record, ...links][index];
++      if (requireReservation && key === usernameKey) {
++        const reserved = reservation.safeParse(value);
++        return !reserved.success || reserved.data.reservedFor !== identity.id;
++      }
++      return value !== undefined;
++    })) return null;
+     return async () => {
+       await this.store.write(record, { ...identity });
+       for (const path of links) await this.store.write(path, { identityId: identity.id });
+diff --git a/src/modules/auth/infrastructure/firebase-approval-access.ts b/src/modules/auth/infrastructure/firebase-approval-access.ts
+index d7c8999..e1d1cac 100644
+--- a/src/modules/auth/infrastructure/firebase-approval-access.ts
++++ b/src/modules/auth/infrastructure/firebase-approval-access.ts
+@@ -22,18 +22,26 @@ export class FirebaseApprovalAccess implements ApprovalAccess {
+     private readonly emulatorHost?: string,
+   ) {}
+ 
+-  async prepareNewAccount(id: string, email: string, displayName: string) {
++  hasMemberUsernameReservation(id: string, username: string) {
++    return this.identities.hasMemberUsernameReservation(id, username);
++  }
++
++  prepareMemberUsername(id: string, candidates: readonly string[]) {
++    return this.identities.prepareMemberUsername(id, candidates);
++  }
++
++  async prepareNewAccount(id: string, email: string, displayName: string, reservedUsername?: string) {
+     if (await this.identities.resolve(email)) throw claimRequired();
+     if (await this.account(email)) throw claimRequired();
+     const write = await this.identities.prepareRegistration({
+       id, email, displayName, issuer: this.issuer, subject: id, enabled: true, epoch: 0,
+-      memberId: null, username: null,
+-    });
++      memberId: null, username: reservedUsername ?? null,
++    }, reservedUsername !== undefined);
+     if (!write) throw claimRequired();
+     return write;
+   }
+ 
+-  async sendAccessEmail(id: string, email: string, mayCreate: boolean, reference: string | undefined = undefined, trackingCode?: string) {
++  async sendAccessEmail(id: string, email: string, mayCreate: boolean, reference: string | undefined = undefined, trackingCode?: string, organizationName?: string) {
+     if (!this.send) throw new Error("SMTP invitation unavailable");
+     const identity = await this.identities.find(id);
+     if (!identity?.enabled || identity.email !== email || identity.issuer !== this.issuer) {
+@@ -67,7 +75,7 @@ export class FirebaseApprovalAccess implements ApprovalAccess {
+     }
+     const action = new URL("/choisir-mot-de-passe", this.loginUrl);
+     action.hash = code;
+-    await this.send({ email, passwordLink: action.href, ...(reference && { reference }), newAccount: mayCreate,
++    await this.send({ email, passwordLink: action.href, displayName: identity.displayName, ...(organizationName && { organizationName }), ...(identity.username && { username: identity.username }), ...(reference && { reference }), newAccount: mayCreate,
+       ...(trackingCode && { trackingCode }), ...(this.loginUrl && { loginUrl: this.loginUrl }),
+     });
+   }
+diff --git a/src/modules/auth/infrastructure/verification-email.ts b/src/modules/auth/infrastructure/verification-email.ts
+index 01fa602..4c61a53 100644
+--- a/src/modules/auth/infrastructure/verification-email.ts
++++ b/src/modules/auth/infrastructure/verification-email.ts
+@@ -41,17 +41,23 @@ export interface ApprovalEmail {
+   reference?: string;
+   trackingCode?: string;
+   newAccount: boolean;
++  displayName?: string;
++  username?: string;
++  organizationName?: string;
+ }
+ 
+ export function createApprovalEmail(env: NodeJS.ProcessEnv) {
+   const send = createSmtpSender(env);
+   if (!send) return undefined;
+-  return ({ email, passwordLink, loginUrl, reference, trackingCode, newAccount }: ApprovalEmail) => send(
++  return ({ email, passwordLink, loginUrl, reference, trackingCode, newAccount, displayName, username, organizationName }: ApprovalEmail) => send(
+     email, reference ? "IKBS — Votre demande a été approuvée" : "IKBS — Invitation à votre espace membre",
+     [
+       reference ? "Votre demande d’organisation est approuvée. Vous disposez d’un accès administrateur à votre organisation." :
+         "Votre organisation vous invite à activer votre accès à l’espace membre IKBS.",
++      ...(organizationName ? ["Organisation : " + organizationName] : []),
+       "Identifiant de connexion : " + email,
++      ...(displayName ? ["Nom : " + displayName] : []),
++      ...(username ? ["Nom d’utilisateur : " + username] : []),
+       (newAccount ? "Choisissez votre mot de passe : " : "Vous pouvez conserver votre mot de passe actuel ou le réinitialiser : ") + passwordLink,
+       ...(loginUrl ? ["Page de connexion : " + loginUrl] : []),
+       ...(reference ? [
+diff --git a/src/modules/authorization/application/authorization.ts b/src/modules/authorization/application/authorization.ts
+index d99f067..2ec7f26 100644
+--- a/src/modules/authorization/application/authorization.ts
++++ b/src/modules/authorization/application/authorization.ts
+@@ -26,8 +26,12 @@ export interface AuthorizationUnitOfWork {
+ export interface Decision {
+   organizationIds?: ReadonlySet<string>;
+   activeOrganizationOnly?: true;
++  organizationName?: string;
+   localPermissions?: readonly LocalPermission[];
+   canReadMemberPersonalDetails?: true;
++  canReadMemberDirectory?: true;
++  linkedMemberId?: string;
++  manageOrganizationSettings?: true;
+   canReadMemberArchives?: true;
+ }
+ 
+@@ -73,7 +77,11 @@ export class AuthorizationService {
+     if (!permissions.includes("organization.read") || !permissions.includes(policy.permission) ||
+         (policy.additionalPermission && !permissions.includes(policy.additionalPermission)) ||
+         policy.requiredPermissions?.some((required) => !permissions.includes(required))) throw this.forbidden();
+-    return { activeOrganizationOnly: true, localPermissions: localPermissions(membership),
++    const directoryPermissions: LocalPermission[] = ["members.read", "members.write", "members.lifecycle"];
++    return { activeOrganizationOnly: true, organizationName: organization.name, localPermissions: localPermissions(membership),
++      ...(permissions.includes("organization.settings.manage") && { manageOrganizationSettings: true }),
++      ...(membership.memberId && { linkedMemberId: membership.memberId }),
++      ...(directoryPermissions.some((permission) => permissions.includes(permission)) && { canReadMemberDirectory: true }),
+       ...(permissions.includes("members.write") && { canReadMemberPersonalDetails: true }),
+       ...(permissions.includes("members.lifecycle") && { canReadMemberArchives: true }),
+     };
+diff --git a/src/modules/authorization/domain/policy.ts b/src/modules/authorization/domain/policy.ts
+index a486764..9a3ed98 100644
+--- a/src/modules/authorization/domain/policy.ts
++++ b/src/modules/authorization/domain/policy.ts
+@@ -15,7 +15,7 @@ const categoryPermissions = [
+ export const organizationRolePermissions = [
+   ...categoryPermissions,
+   ...settingsPermissions,
+-  "organization.read", "organization.profile.update", "members.write", "members.lifecycle",
++  "organization.read", "organization.profile.update", "members.read", "members.write", "members.lifecycle",
+   "commissions.read", "commissions.manage", "commissions.members.manage", "commissions.functions.manage",
+ ] as const;
+ export const localPermissionCatalog = [...organizationRolePermissions, "roles.manage", "roles.assign"] as const;
+diff --git a/src/modules/authorization/presentation/business-access.ts b/src/modules/authorization/presentation/business-access.ts
+index b36b383..01af088 100644
+--- a/src/modules/authorization/presentation/business-access.ts
++++ b/src/modules/authorization/presentation/business-access.ts
+@@ -126,7 +126,13 @@ const routes: Record<string, Policy | "public"> = {
+   "POST /organizations/:id/members": { scope: "organization", permission: "members.write" },
+   "PATCH /organizations/:id/members/:memberId": { scope: "organization", permission: "members.write" },
+   "PATCH /organizations/:id/members/:memberId/status": { scope: "organization", permission: "members.lifecycle" },
++  "GET /organizations/:id/members/participation-options": participationManage,
++  "GET /organizations/:id/members/configuration-options": configurationManage,
+   "GET /organizations/:id/members": { scope: "organization", permission: "organization.read" },
++  "GET /organizations/:id/members/me/commissions": { scope: "organization", permission: "organization.read" },
++  "GET /organizations/:id/members/me": { scope: "organization", permission: "organization.read" },
++  "GET /organizations/:id/members/:memberId/status-history": { scope: "organization", permission: "organization.read" },
++  "PATCH /organizations/:id/members/me/admission": { scope: "organization", permission: "organization.settings.manage" },
+   "GET /organizations/:id/members/:memberId": { scope: "organization", permission: "organization.read" },
+   "PATCH /organizations/:id": { scope: "organization", permission: "organization.profile.update", allowPlatformRegistry: true },
+   "PATCH /organizations/:id/status": { scope: "global", permission: "organizations.global.manage" },
+diff --git a/src/modules/commissions/application/commission-function-catalog.ts b/src/modules/commissions/application/commission-function-catalog.ts
+index ef07454..7dc303f 100644
+--- a/src/modules/commissions/application/commission-function-catalog.ts
++++ b/src/modules/commissions/application/commission-function-catalog.ts
+@@ -1,3 +1,4 @@
++import { catalogueOrder } from "../../../shared/application/catalogue-sort.js";
+ import { NotFoundError } from "../../../shared/errors/not-found-error.js";
+ import type { FunctionDetails, CommissionFunctionRecord } from "../domain/commission-function-definition.js";
+ import type { FunctionListOptions, CommissionFunctionRepository } from "../domain/commission-function-repository.js";
+@@ -7,13 +8,13 @@ export const platformCatalogue = "c7481757-8e58-4269-b96c-ee13271a2e3a";
+ export class CommissionFunctionCatalog {
+   constructor(private readonly repository: CommissionFunctionRepository) {}
+ 
+-  async list(organizationId: string, { page, limit, search, status }: FunctionListOptions) {
++  async list(organizationId: string, { page, limit, search, status, sort = "createdAt", order = "desc" }: FunctionListOptions) {
+     const needle = search?.toLocaleLowerCase("fr");
+     const items = (await this.repository.list(organizationId, status))
+       .map((definition) => definition.toRecord())
+       .filter((record) => !needle || [record.code, record.name, record.description ?? ""]
+         .some((field) => field.toLocaleLowerCase("fr").includes(needle)))
+-      .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || first.id.localeCompare(second.id));
++      .sort(catalogueOrder(sort, order, (row) => row.id, (row) => sort === "createdAt" ? Date.parse(row.createdAt) : row[sort]));
+     return { items: items.slice((page - 1) * limit, page * limit), total: items.length, page, limit,
+       totalPages: Math.ceil(items.length / limit) };
+   }
+diff --git a/src/modules/commissions/application/commission-register.ts b/src/modules/commissions/application/commission-register.ts
+index b871120..b327840 100644
+--- a/src/modules/commissions/application/commission-register.ts
++++ b/src/modules/commissions/application/commission-register.ts
+@@ -1,3 +1,4 @@
++import { catalogueOrder } from "../../../shared/application/catalogue-sort.js";
+ import { NotFoundError } from "../../../shared/errors/not-found-error.js";
+ import type { CommissionDetails, CommissionRecord } from "../domain/commission.js";
+ import type { CommissionListOptions, CommissionRepository } from "../domain/commission-repository.js";
+@@ -5,13 +6,13 @@ import type { CommissionListOptions, CommissionRepository } from "../domain/comm
+ export class CommissionRegister {
+   constructor(private readonly repository: CommissionRepository) {}
+ 
+-  async list(organizationId: string, { page, limit, search, status }: CommissionListOptions) {
++  async list(organizationId: string, { page, limit, search, status, sort = "createdAt", order = "desc" }: CommissionListOptions) {
+     const needle = search?.toLocaleLowerCase("fr");
+     const items = (await this.repository.list(organizationId, status))
+       .map((commission) => commission.toRecord())
+       .filter((record) => !needle || [record.code, record.name, record.description ?? ""]
+         .some((field) => field.toLocaleLowerCase("fr").includes(needle)))
+-      .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || first.id.localeCompare(second.id));
++      .sort(catalogueOrder(sort, order, (row) => row.id, (row) => sort === "createdAt" ? Date.parse(row.createdAt) : row[sort]));
+     return { items: items.slice((page - 1) * limit, page * limit), total: items.length, page, limit,
+       totalPages: Math.ceil(items.length / limit) };
+   }
+diff --git a/src/modules/commissions/domain/commission-function-repository.ts b/src/modules/commissions/domain/commission-function-repository.ts
+index cec6ae1..4241da0 100644
+--- a/src/modules/commissions/domain/commission-function-repository.ts
++++ b/src/modules/commissions/domain/commission-function-repository.ts
+@@ -1,6 +1,8 @@
+ import type { CommissionFunctionDefinition, FunctionDetails, CommissionFunctionRecord } from "./commission-function-definition.js";
+ 
+ export interface FunctionListOptions {
++  sort?: "code" | "name" | "status" | "createdAt";
++  order?: "asc" | "desc";
+   page: number;
+   limit: number;
+   search?: string;
+diff --git a/src/modules/commissions/domain/commission-repository.ts b/src/modules/commissions/domain/commission-repository.ts
+index 20cf50e..ec3edb5 100644
+--- a/src/modules/commissions/domain/commission-repository.ts
++++ b/src/modules/commissions/domain/commission-repository.ts
+@@ -1,6 +1,8 @@
+ import type { Commission, CommissionDetails, CommissionRecord } from "./commission.js";
+ 
+ export interface CommissionListOptions {
++  sort?: "code" | "name" | "status" | "createdAt";
++  order?: "asc" | "desc";
+   page: number;
+   limit: number;
+   search?: string;
+diff --git a/src/modules/commissions/presentation/commission-function.routes.ts b/src/modules/commissions/presentation/commission-function.routes.ts
+index 5a2f7c8..f7153bb 100644
+--- a/src/modules/commissions/presentation/commission-function.routes.ts
++++ b/src/modules/commissions/presentation/commission-function.routes.ts
+@@ -12,6 +12,8 @@ const resource = scope.extend({ functionId: z.uuid() });
+ const query = z.strictObject({
+   page: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(100_000)).prefault("1"),
+   limit: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(100)).prefault("10"),
++  sort: z.enum(["code", "name", "status", "createdAt"]).optional(),
++  order: z.enum(["asc", "desc"]).optional(),
+   search: z.string().trim().max(100).optional(),
+   status: z.enum(functionStatuses).optional(),
+ });
+@@ -33,8 +35,8 @@ export function commissionFunctionRoutes(app: FastifyInstance, repository: Commi
+   const register = new CommissionFunctionCatalog(repository);
+   app.get(base, async (request) => {
+     const { id } = parse(scope, request.params);
+-    const { page, limit, search, status } = parse(query, request.query);
+-    return register.list(id, { page, limit, ...(search && { search }), ...(status && { status }) });
++    const { page, limit, search, status, sort, order } = parse(query, request.query);
++    return register.list(id, { page, limit, ...(sort && { sort }), ...(order && { order }), ...(search && { search }), ...(status && { status }) });
+   });
+   app.post(base, { bodyLimit: 4096 }, async (request, reply) => {
+     const { id } = parse(scope, request.params);
+diff --git a/src/modules/commissions/presentation/commission.routes.ts b/src/modules/commissions/presentation/commission.routes.ts
+index 500f9c3..d0242be 100644
+--- a/src/modules/commissions/presentation/commission.routes.ts
++++ b/src/modules/commissions/presentation/commission.routes.ts
+@@ -12,6 +12,8 @@ const resource = scope.extend({ commissionId: z.uuid() });
+ const query = z.strictObject({
+   page: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(100_000)).prefault("1"),
+   limit: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(100)).prefault("10"),
++  sort: z.enum(["code", "name", "status", "createdAt"]).optional(),
++  order: z.enum(["asc", "desc"]).optional(),
+   search: z.string().trim().max(100).optional(),
+   status: z.enum(commissionStatuses).optional(),
+ });
+@@ -31,8 +33,8 @@ export function commissionRoutes(app: FastifyInstance, repository: CommissionRep
+   const register = new CommissionRegister(repository);
+   app.get(base, async (request) => {
+     const { id } = parse(scope, request.params);
+-    const { page, limit, search, status } = parse(query, request.query);
+-    return register.list(id, { page, limit, ...(search && { search }), ...(status && { status }) });
++    const { page, limit, search, status, sort, order } = parse(query, request.query);
++    return register.list(id, { page, limit, ...(sort && { sort }), ...(order && { order }), ...(search && { search }), ...(status && { status }) });
+   });
+   app.post(base, { bodyLimit: 4096 }, async (request, reply) => {
+     const { id } = parse(scope, request.params);
+diff --git a/src/modules/commissions/presentation/function-reference.routes.ts b/src/modules/commissions/presentation/function-reference.routes.ts
+index 3776dd7..92545d2 100644
+--- a/src/modules/commissions/presentation/function-reference.routes.ts
++++ b/src/modules/commissions/presentation/function-reference.routes.ts
+@@ -12,6 +12,8 @@ const local = "/organizations/:id/commission-function-reference";
+ const paging = z.strictObject({
+   page: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(100_000)).prefault("1"),
+   limit: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().max(100)).prefault("10"),
++  sort: z.enum(["code", "name", "status", "createdAt"]).optional(),
++  order: z.enum(["asc", "desc"]).optional(),
+   search: z.string().trim().max(100).optional(),
+   status: z.enum(functionStatuses).optional(),
+ });
+@@ -31,8 +33,8 @@ function dto({ id, code, name, description, status, version, createdAt, updatedA
+ export function functionReferenceRoutes(app: FastifyInstance, store: CommissionFunctionRepository, activations: FunctionActivations) {
+   const catalogue = new CommissionFunctionCatalog(store);
+   async function page(query: unknown, activeOnly: boolean) {
+-    const { page, limit, search, status } = parse(paging, query);
+-    return catalogue.list(platformCatalogue, { page, limit, ...(search && { search }),
++    const { page, limit, search, status, sort, order } = parse(paging, query);
++    return catalogue.list(platformCatalogue, { page, limit, ...(sort && { sort }), ...(order && { order }), ...(search && { search }),
+       ...(activeOnly ? { status: "ACTIVE" } : status ? { status } : {}) });
+   }
+   app.get(root, async (request) => {
+diff --git a/src/modules/contribution-configurations/application/configurations.ts b/src/modules/contribution-configurations/application/configurations.ts
+index 417cede..b216221 100644
+--- a/src/modules/contribution-configurations/application/configurations.ts
++++ b/src/modules/contribution-configurations/application/configurations.ts
+@@ -1,3 +1,4 @@
++import { catalogueOrder, type SortOrder } from "../../../shared/application/catalogue-sort.js";
+ import { randomUUID } from "node:crypto";
+ import { z } from "zod";
+ import { AppError } from "../../../shared/errors/app-error.js";
+@@ -59,14 +60,14 @@ export class ContributionConfigurations {
+     });
+   }
+ 
+-  async list(org: string, page: number, limit: number, search: string, status?: Configuration["status"], type?: string) {
++  async list(org: string, page: number, limit: number, search: string, status?: Configuration["status"], type?: string, sort: "code" | "name" | "status" | "updatedAt" = "code", order: SortOrder = "asc") {
+     const filters = status ? [["status", status] as const] : type ? [["contributionTypeId", type] as const] : [];
+     const needle = normalizeContributionName(search);
+     const items = (await this.store.query(org, "configurations", { filters }))
+       .map((value) => configuration.parse(value))
+       .filter((value) => value.organizationId === org && (!type || value.contributionTypeId === type)
+         && [value.code, value.name, value.description ?? ""].some((field) => normalizeContributionName(field).includes(needle)))
+-      .sort((a, b) => a.code.localeCompare(b.code));
++      .sort(catalogueOrder<Configuration, typeof sort>(sort, order, (row) => row.id, (row) => sort === "updatedAt" ? Date.parse(row.updatedAt) : row[sort]));
+     return { items: items.slice((page - 1) * limit, page * limit).map(metadata),
+       total: items.length, page, limit, totalPages: Math.ceil(items.length / limit) };
+   }
+diff --git a/src/modules/contribution-configurations/presentation/configuration.routes.ts b/src/modules/contribution-configurations/presentation/configuration.routes.ts
+index 0d01a51..27b7aa2 100644
+--- a/src/modules/contribution-configurations/presentation/configuration.routes.ts
++++ b/src/modules/contribution-configurations/presentation/configuration.routes.ts
+@@ -26,8 +26,8 @@ export function contributionConfigurationRoutes(app: FastifyInstance, service: C
+   app.get(base, async (request) => {
+     const { id } = parse(org, request.params);
+     const input = parse(z.strictObject({ page: positive(100_000).prefault("1"), limit: positive(100).prefault("10"),
+-      search: z.string().trim().max(100).default(""), status: configurationStatus.optional(), contributionTypeId: z.uuid().optional() }), request.query);
+-    return service.list(id, input.page, input.limit, input.search, input.status, input.contributionTypeId);
++      search: z.string().trim().max(100).default(""), sort: z.enum(["code", "name", "status", "updatedAt"]).optional(), order: z.enum(["asc", "desc"]).optional(), status: configurationStatus.optional(), contributionTypeId: z.uuid().optional() }), request.query);
++    return service.list(id, input.page, input.limit, input.search, input.status, input.contributionTypeId, input.sort, input.order);
+   });
+   app.get(base + "/:configurationId", async (request) => {
+     const { id, configurationId } = parse(resource, request.params);
+diff --git a/src/modules/contributions/application/contribution-types.ts b/src/modules/contributions/application/contribution-types.ts
+index 8d47443..f4066ad 100644
+--- a/src/modules/contributions/application/contribution-types.ts
++++ b/src/modules/contributions/application/contribution-types.ts
+@@ -1,3 +1,4 @@
++import { catalogueOrder, type SortOrder } from "../../../shared/application/catalogue-sort.js";
+ import { createHash, randomUUID } from "node:crypto";
+ import { z } from "zod";
+ import { ConflictError } from "../../../shared/errors/conflict-error.js";
+@@ -24,12 +25,12 @@ export class ContributionTypes {
+     return type;
+   }
+ 
+-  async list(org: string, page: number, limit: number, search: string, status?: ContributionType["status"]) {
++  async list(org: string, page: number, limit: number, search: string, status?: ContributionType["status"], sort: "code" | "name" | "status" = "code", order: SortOrder = "asc") {
+     const needle = normalizeContributionName(search);
+     const items = (await this.store.query(org, "types", status ? { filters: [["status", status]] } : {}))
+       .map((row) => contributionType.parse(row)).filter((row) => row.organizationId === org &&
+         [row.normalizedName, row.code.toLowerCase(), normalizeContributionName(row.description ?? "")].some((field) => field.includes(needle)))
+-      .sort((left, right) => left.code.localeCompare(right.code));
++      .sort(catalogueOrder<ContributionType, typeof sort>(sort, order, (row) => row.id));
+     return { items: items.slice((page - 1) * limit, page * limit), page, limit, total: items.length, totalPages: Math.ceil(items.length / limit) };
+   }
+ 
+diff --git a/src/modules/contributions/presentation/contribution-type.routes.ts b/src/modules/contributions/presentation/contribution-type.routes.ts
+index 955fe14..ac41a6d 100644
+--- a/src/modules/contributions/presentation/contribution-type.routes.ts
++++ b/src/modules/contributions/presentation/contribution-type.routes.ts
+@@ -23,9 +23,9 @@ export function contributionTypeRoutes(app: FastifyInstance, catalogue: Contribu
+ ) {
+   app.get(base, async (request) => {
+     const { id } = parse(org, request.params);
+-    const { page, limit, search, status } = parse(z.strictObject({ page: numeric(100_000).prefault("1"),
+-      limit: numeric(100).prefault("10"), search: z.string().trim().max(100).default(""), status: typeStatus.optional() }), request.query);
+-    return catalogue.list(id, page, limit, search, status);
++    const { page, limit, search, status, sort, order } = parse(z.strictObject({ page: numeric(100_000).prefault("1"),
++      limit: numeric(100).prefault("10"), search: z.string().trim().max(100).default(""), sort: z.enum(["code", "name", "status"]).optional(), order: z.enum(["asc", "desc"]).optional(), status: typeStatus.optional() }), request.query);
++    return catalogue.list(id, page, limit, search, status, sort, order);
+   });
+   app.get(base + "/:typeId", async (request) => {
+     const { id, typeId } = parse(type, request.params);
+diff --git a/src/modules/member-categories/application/categories.ts b/src/modules/member-categories/application/categories.ts
+index 1c3195f..67c451f 100644
+--- a/src/modules/member-categories/application/categories.ts
++++ b/src/modules/member-categories/application/categories.ts
+@@ -1,3 +1,4 @@
++import { catalogueOrder, type SortOrder } from "../../../shared/application/catalogue-sort.js";
+ import { randomUUID } from "node:crypto";
+ import { z } from "zod";
+ import { ConflictError } from "../../../shared/errors/conflict-error.js";
+@@ -33,13 +34,13 @@ export class MemberCategories {
+     return value;
+   }
+ 
+-  async list(org: string, page: number, limit: number, search: string, status?: Category["status"]) {
++  async list(org: string, page: number, limit: number, search: string, status?: Category["status"], sort: "code" | "name" | "status" = "code", order: SortOrder = "asc") {
+     const filter = search.toLocaleLowerCase("fr");
+     const items = (await this.store.query(org, "categories", status ? { filters: [["status", status]] } : {}))
+       .map((value) => category.parse(value))
+       .filter((value) => value.organizationId === org && [value.name, value.description ?? "", value.code]
+         .some((field) => field.toLocaleLowerCase("fr").includes(filter)))
+-      .sort((a, b) => a.code.localeCompare(b.code));
++      .sort(catalogueOrder<Category, typeof sort>(sort, order, (row) => row.id));
+     return { items: items.slice((page - 1) * limit, page * limit), page, limit, total: items.length, totalPages: Math.ceil(items.length / limit) };
+   }
+ 
+diff --git a/src/modules/member-categories/presentation/category.routes.ts b/src/modules/member-categories/presentation/category.routes.ts
+index 4987bb7..ee9a059 100644
+--- a/src/modules/member-categories/presentation/category.routes.ts
++++ b/src/modules/member-categories/presentation/category.routes.ts
+@@ -27,9 +27,9 @@ export function memberCategoryRoutes(app: FastifyInstance, service: MemberCatego
+ ) {
+   app.get(base, async (request) => {
+     const { id } = parse(organization, request.params);
+-    const { page, limit, search, status } = parse(z.strictObject({ page: numeric(100_000).prefault("1"), limit: size,
+-      search: z.string().trim().max(100).default(""), status: categoryStatus.optional() }), request.query);
+-    return service.list(id, page, limit, search, status);
++    const { page, limit, search, status, sort, order } = parse(z.strictObject({ page: numeric(100_000).prefault("1"), limit: size,
++      search: z.string().trim().max(100).default(""), sort: z.enum(["code", "name", "status"]).optional(), order: z.enum(["asc", "desc"]).optional(), status: categoryStatus.optional() }), request.query);
++    return service.list(id, page, limit, search, status, sort, order);
+   });
+   app.post(base, { bodyLimit: 4096 }, async (request, reply) => {
+     const { id } = parse(organization, request.params);
+diff --git a/src/modules/members/application/use-cases/change-member-status.ts b/src/modules/members/application/use-cases/change-member-status.ts
+index 03bd150..880d4f2 100644
+--- a/src/modules/members/application/use-cases/change-member-status.ts
++++ b/src/modules/members/application/use-cases/change-member-status.ts
+@@ -1,3 +1,4 @@
++import { recordStatusChange } from "../../domain/status-history.js";
+ import { ConflictError } from "../../../../shared/errors/conflict-error.js";
+ import type { MemberStatus } from "../../domain/entities/member.js";
+ import type { MemberRepository } from "../../domain/repositories/member.repository.js";
+@@ -9,6 +10,7 @@ export class ChangeMemberStatusUseCase {
+   async execute(id: string, expectedStatus: MemberStatus, status: MemberStatus,
+     prepareArchive?: (instant: Date) => Promise<(() => Promise<void>) | undefined>,
+     now = () => new Date(),
++    history?: { actor: string; reason: string | null; expectedVersion?: number },
+   ) {
+     const member = await new GetMemberUseCase(this.repository).execute(id, true);
+     if (member.status !== expectedStatus) {
+@@ -16,8 +18,13 @@ export class ChangeMemberStatusUseCase {
+     }
+     const instant = now();
+     const updated = member.withStatus(status, instant);
++    const last = history ? (await this.repository.statusHistory(member.id, 1))[0] : undefined;
++    if (history?.expectedVersion !== undefined && history.expectedVersion !== (last?.sequence ?? 0)) {
++      throw new ConflictError("Member status history changed", "MEMBER_HISTORY_CONFLICT");
++    }
++    const event = history ? recordStatusChange(member.status, status, last, instant, history.actor, history.reason) : undefined;
+     const completeArchive = status === "ARCHIVED" ? await prepareArchive?.(instant) : undefined;
+-    await this.repository.updateStatus(updated);
++    await this.repository.updateStatus(updated, event);
+     await completeArchive?.();
+     return updated;
+   }
+diff --git a/src/modules/members/application/use-cases/create-member.ts b/src/modules/members/application/use-cases/create-member.ts
+index e2d12b6..df981c4 100644
+--- a/src/modules/members/application/use-cases/create-member.ts
++++ b/src/modules/members/application/use-cases/create-member.ts
+@@ -1,3 +1,6 @@
++import type { ApprovalAccess } from "../../../auth/application/approval-access.js";
++import { memberInvitationAccountId, memberUsernameCandidates } from "../../domain/member-username-reservation.js";
++import { beginStatusHistory } from "../../domain/status-history.js";
+ import { civilDate, type Clock, type OrganizationCalendar } from "../../../member-categories/application/calendar.js";
+ import { ianaTimeZone } from "../../../organization-settings/domain/settings.js";
+ import { declareAdmission } from "../../domain/value-objects/member-admission.js";
+@@ -32,7 +35,7 @@ import {
+     firstName: string;
+     lastName: string;
+   
+-    username: string;
++    username?: string;
+     email: string;
+   
+     phone?: string;
+@@ -58,6 +61,7 @@ import {
+         MemberCodeGenerator,
+       private readonly calendar: OrganizationCalendar,
+       private readonly clock: Clock,
++      private readonly access?: ApprovalAccess,
+     ) {}
+   
+     async execute(
+@@ -74,10 +78,15 @@ import {
+       const normalizedEmail =
+         input.email.trim().toLowerCase();
+   
+-      const username =
+-        MemberUsername.create(
+-          input.username,
+-        );
++      const memberId = MemberId.create();
++      const accountId = memberInvitationAccountId(organizationId, memberId.getValue());
++      const reservation = this.access?.prepareMemberUsername
++        ? await this.access.prepareMemberUsername(accountId, memberUsernameCandidates(input.firstName, input.lastName))
++        : null;
++      if (!reservation && (this.access?.prepareMemberUsername || !input.username)) {
++        throw new ConflictError("Member username unavailable", "MEMBER_USERNAME_UNAVAILABLE");
++      }
++      const username = MemberUsername.create(reservation?.username ?? input.username!);
+   
+       const existingByEmail =
+         await this.memberRepository.findByEmail(
+@@ -120,7 +129,7 @@ import {
+   
+       const member =
+         Member.create({
+-          id: MemberId.create(),
++          id: memberId,
+           createdAt: now,
+           admission,
+           code,
+@@ -172,9 +181,10 @@ import {
+           }),
+         });
+   
++      await reservation?.save();
+       await this.codeGenerator.confirm?.(code);
+       await this.memberRepository.save(
+-        member,
++        member, beginStatusHistory(now, actor, "CREATION"),
+       );
+   
+       return member;
+diff --git a/src/modules/members/application/use-cases/list-members.ts b/src/modules/members/application/use-cases/list-members.ts
+index dc38b06..bfc8e56 100644
+--- a/src/modules/members/application/use-cases/list-members.ts
++++ b/src/modules/members/application/use-cases/list-members.ts
+@@ -1,18 +1,10 @@
+-import type {
+-    MemberStatus,
+-  } from "../../domain/entities/member.js";
+-  
+   import type {
++    MemberListOptions,
+     MemberListResult,
+     MemberRepository,
+   } from "../../domain/repositories/member.repository.js";
+   
+-  export interface ListMembersInput {
+-    page?: number;
+-    limit?: number;
+-    search?: string;
+-    status?: MemberStatus;
+-  }
++  export type ListMembersInput = Partial<MemberListOptions>;
+   
+   export class ListMembersUseCase {
+     constructor(
+@@ -30,16 +22,9 @@ import type {
+         input.limit ?? 10;
+   
+       return this.memberRepository.findAll({
++        ...input,
+         page,
+         limit,
+-  
+-        ...(input.search !== undefined && {
+-          search: input.search,
+-        }),
+-  
+-        ...(input.status !== undefined && {
+-          status: input.status,
+-        }),
+       });
+     }
+   }
+\ No newline at end of file
+diff --git a/src/modules/members/domain/entities/member.ts b/src/modules/members/domain/entities/member.ts
+index 65488a5..a77e2f6 100644
+--- a/src/modules/members/domain/entities/member.ts
++++ b/src/modules/members/domain/entities/member.ts
+@@ -1,4 +1,4 @@
+-import type { MemberAdmission } from "../value-objects/member-admission.js";
++import type { AdmissionDeclaration, MemberAdmission } from "../value-objects/member-admission.js";
+ import {
+     DomainError,
+   } from "../../../../shared/errors/domain-error.js";
+@@ -37,6 +37,7 @@ import {
+   
+   export interface MemberProps {
+     admission?: MemberAdmission;
++    admissionDeclaration?: AdmissionDeclaration;
+     invalidAdmission?: true;
+     id: MemberId;
+     code: MemberCode;
+@@ -68,6 +69,7 @@ import {
+   
+   export interface CreateMemberData {
+     admission?: MemberAdmission;
++    admissionDeclaration?: AdmissionDeclaration;
+     id: MemberId;
+     code: MemberCode;
+   
+@@ -211,6 +213,7 @@ import {
+   
+         status: "ACTIVE",
+         ...(data.admission && { admission: data.admission }),
++        ...(data.admissionDeclaration && { admissionDeclaration: data.admissionDeclaration }),
+   
+         createdAt: now,
+         updatedAt: now,
+@@ -270,6 +273,18 @@ import {
+       this.changeStatus("SUSPENDED");
+     }
+   
++    public withInitialAdmission(admission: MemberAdmission | undefined, now: Date, declaration?: AdmissionDeclaration): Member {
++      if (this.admissionEvidence !== "MISSING" || this.status === "ARCHIVED") {
++        throw new DomainError("Admission cannot be completed", "MEMBER_ADMISSION_ALREADY_RECORDED");
++      }
++      return new Member({ ...this.props, ...(admission && { admission }),
++        ...(declaration && { admissionDeclaration: declaration }), updatedAt: now });
++    }
++
++    public get admissionDeclaration(): AdmissionDeclaration | null {
++      return this.props.admissionDeclaration ?? null;
++    }
++
+     public get admissionEvidence(): "DECLARED" | "MISSING" | "INVALID" {
+       if (this.props.invalidAdmission) return "INVALID";
+       return this.props.admission ? "DECLARED" : "MISSING";
+diff --git a/src/modules/members/domain/member-username-reservation.ts b/src/modules/members/domain/member-username-reservation.ts
+new file mode 100644
+index 0000000..7c3f321
+--- /dev/null
++++ b/src/modules/members/domain/member-username-reservation.ts
+@@ -0,0 +1,11 @@
++export function memberInvitationAccountId(organizationId: string, memberId: string): string {
++  return "ikbs-member-" + organizationId + "-" + memberId;
++}
++
++export function memberUsernameCandidates(firstName: string, lastName: string): string[] {
++  const base = (firstName + lastName).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "") || "membre";
++  return Array.from({ length: 100 }, (_, index) => {
++    const suffix = String(index + 1).padStart(2, "0");
++    return base.slice(0, 50 - suffix.length) + suffix;
++  });
++}
+diff --git a/src/modules/members/domain/repositories/member-page.ts b/src/modules/members/domain/repositories/member-page.ts
+index b4f4dc1..023fc91 100644
+--- a/src/modules/members/domain/repositories/member-page.ts
++++ b/src/modules/members/domain/repositories/member-page.ts
+@@ -12,8 +12,13 @@ export function memberPage(
+     if (includeContactSearch) fields.push(member.email, member.username.getValue());
+     return fields.some((field) => field.toLowerCase().includes(search));
+   });
+-  matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() ||
+-    a.id.getValue().localeCompare(b.id.getValue()));
++  const field = options.sort;
++  const value = (member: Member) => field === "code" ? member.code.getValue() :
++    field === "status" ? member.status : member.firstName + " " + member.lastName;
++  const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
++  matches.sort((a, b) => (field
++    ? collator.compare(value(a), value(b)) * (options.order === "desc" ? -1 : 1)
++    : b.createdAt.getTime() - a.createdAt.getTime()) || a.id.getValue().localeCompare(b.id.getValue()));
+   const start = (options.page - 1) * options.limit;
+   return { items: matches.slice(start, start + options.limit), total: matches.length };
+ }
+diff --git a/src/modules/members/domain/repositories/member.repository.ts b/src/modules/members/domain/repositories/member.repository.ts
+index 1aa0d8a..776a6b1 100644
+--- a/src/modules/members/domain/repositories/member.repository.ts
++++ b/src/modules/members/domain/repositories/member.repository.ts
+@@ -1,3 +1,5 @@
++import type { AdmissionDeclaration, MemberAdmission } from "../value-objects/member-admission.js";
++import type { StatusEvent } from "../status-history.js";
+ import type {
+     Member,
+     MemberStatus,
+@@ -19,6 +21,8 @@ import type {
+     page: number;
+     limit: number;
+     search?: string;
++    sort?: "firstName" | "code" | "status";
++    order?: "asc" | "desc";
+     status?: MemberStatus;
+   }
+   
+@@ -54,9 +58,14 @@ import type {
+   
+     save(
+       member: Member,
++      initialStatus?: StatusEvent,
+     ): Promise<void>;
+   
+-    updateStatus(member: Member): Promise<void>;
++    updateStatus(member: Member, event?: StatusEvent): Promise<void>;
++
++    completeAdmission(member: Member, admission: MemberAdmission | undefined, now: Date, declaration?: AdmissionDeclaration): Promise<Member>;
++
++    statusHistory(id: MemberId, limit: number, before?: number): Promise<StatusEvent[]>;
+ 
+     update(
+       member: Member,
+diff --git a/src/modules/members/domain/status-history.ts b/src/modules/members/domain/status-history.ts
+new file mode 100644
+index 0000000..b1da574
+--- /dev/null
++++ b/src/modules/members/domain/status-history.ts
+@@ -0,0 +1,33 @@
++import { z } from "zod";
++import { memberStatuses, type MemberStatus } from "./entities/member.js";
++import { ConflictError } from "../../../shared/errors/conflict-error.js";
++
++export const statusEvent = z.strictObject({
++  sequence: z.int().positive(),
++  previousStatus: z.enum(memberStatuses).nullable(),
++  status: z.enum(memberStatuses),
++  effectiveAt: z.iso.datetime(),
++  recordedAt: z.iso.datetime(),
++  actor: z.string().min(1),
++  reason: z.string().nullable(),
++  source: z.enum(["CREATION", "FOUNDER_APPROVAL", "STATUS_CHANGE"]),
++  previousPeriodStart: z.iso.datetime().nullable(),
++  knownFrom: z.iso.datetime(),
++});
++export type StatusEvent = z.infer<typeof statusEvent>;
++
++export function beginStatusHistory(instant: Date, actor: string, source: "CREATION" | "FOUNDER_APPROVAL"): StatusEvent {
++  const at = instant.toISOString();
++  return { sequence: 1, previousStatus: null, status: "ACTIVE", effectiveAt: at, recordedAt: at,
++    actor, reason: null, source, previousPeriodStart: null, knownFrom: at };
++}
++
++export function recordStatusChange(previousStatus: MemberStatus, status: MemberStatus, last: StatusEvent | undefined,
++  instant: Date, actor: string, reason: string | null): StatusEvent {
++  const at = instant.toISOString();
++  if (last && (last.status !== previousStatus || last.effectiveAt > at)) {
++    throw new ConflictError("Member status history changed", "MEMBER_HISTORY_CONFLICT");
++  }
++  return { sequence: (last?.sequence ?? 0) + 1, previousStatus, status, effectiveAt: at, recordedAt: at, actor, reason,
++    source: "STATUS_CHANGE", previousPeriodStart: last?.effectiveAt ?? null, knownFrom: last?.knownFrom ?? at };
++}
+diff --git a/src/modules/members/domain/value-objects/member-admission.ts b/src/modules/members/domain/value-objects/member-admission.ts
+index 7a885e6..1510a84 100644
+--- a/src/modules/members/domain/value-objects/member-admission.ts
++++ b/src/modules/members/domain/value-objects/member-admission.ts
+@@ -14,6 +14,27 @@ export const memberAdmissionRecord = z.strictObject({
+ 
+ export type MemberAdmission = Readonly<z.infer<typeof memberAdmissionRecord>>;
+ 
++const civilAdmissionDate = z.iso.date().refine((value) => !value.startsWith("0000-"));
++const declarationEntry = z.strictObject({
++  joinedOn: civilAdmissionDate,
++  recordedBy: z.string().min(1),
++  recordedAt: z.iso.datetime(),
++});
++export const admissionDeclarationRecord = z.strictObject({
++  source: z.literal("FOUNDER_APPROVAL"),
++  entries: z.array(declarationEntry).min(1).max(25),
++  version: z.int().positive(),
++  correctionReason: z.enum(["MEMBER_ADMISSION_DATE_INVALID", "MEMBER_ADMISSION_DATE_FUTURE"]).nullable(),
++});
++export type AdmissionDeclaration = z.infer<typeof admissionDeclarationRecord>;
++export function initialAdmissionDeclaration(joinedOn: string, actor: string, now: Date): AdmissionDeclaration {
++  if (!civilAdmissionDate.safeParse(joinedOn).success) {
++    throw new DomainError("Invalid civil admission date", "MEMBER_ADMISSION_DATE_INVALID");
++  }
++  return { source: "FOUNDER_APPROVAL", entries: [{ joinedOn, recordedBy: actor, recordedAt: now.toISOString() }],
++    version: 1, correctionReason: null };
++}
++
+ export function declareAdmission(joinedOn: string, today: string, timeZone: string, actor: string, now: Date): MemberAdmission {
+   if (!memberAdmissionRecord.shape.joinedOn.safeParse(joinedOn).success || joinedOn.startsWith("0000-")) {
+     throw new DomainError("Invalid civil admission date", "MEMBER_ADMISSION_DATE_INVALID");
+diff --git a/src/modules/members/infrastructure/firebase/member.mapper.ts b/src/modules/members/infrastructure/firebase/member.mapper.ts
+index 7ef8605..6e100f7 100644
+--- a/src/modules/members/infrastructure/firebase/member.mapper.ts
++++ b/src/modules/members/infrastructure/firebase/member.mapper.ts
+@@ -1,4 +1,4 @@
+-import { memberAdmissionRecord } from "../../domain/value-objects/member-admission.js";
++import { admissionDeclarationRecord, memberAdmissionRecord } from "../../domain/value-objects/member-admission.js";
+ import { z } from "zod";
+ import { Member, memberStatuses } from "../../domain/entities/member.js";
+ import { MemberCode } from "../../domain/value-objects/member-code.js";
+@@ -7,6 +7,7 @@ import { MemberUsername } from "../../domain/value-objects/member-username.js";
+ 
+ const memberDocument = z.object({
+   admission: z.unknown().optional(),
++  admissionDeclaration: admissionDeclarationRecord.optional(),
+   code: z.string(),
+   firstName: z.string().trim().min(1),
+   lastName: z.string().trim().min(1),
+@@ -28,12 +29,13 @@ const memberDocument = z.object({
+ 
+ export function restoreMember(id: string, data: unknown): Member {
+   const {
+-    admission, code, username, birthDate, createdAt, updatedAt, phone, address, gender,
++    admission, admissionDeclaration, code, username, birthDate, createdAt, updatedAt, phone, address, gender,
+     identityNumber, nationality, postalBox, profession, location, ...required
+   } = memberDocument.parse(data);
+   const evidence = memberAdmissionRecord.safeParse(admission);
+   return Member.restore({
+     ...required,
++    ...(admissionDeclaration && { admissionDeclaration }),
+     ...(evidence.success ? { admission: Object.freeze(evidence.data) } : admission !== undefined ? { invalidAdmission: true } : {}),
+     id: MemberId.create(id),
+     code: MemberCode.create(code),
+@@ -55,6 +57,7 @@ export function restoreMember(id: string, data: unknown): Member {
+ export function serializeMember(member: Member) {
+   return Object.fromEntries(Object.entries({
+     admission: member.admission ?? undefined,
++    admissionDeclaration: member.admissionDeclaration ?? undefined,
+     code: member.code.getValue(),
+     firstName: member.firstName,
+     lastName: member.lastName,
+diff --git a/src/modules/members/infrastructure/repositories/firebase-member.repository.ts b/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+index 4fbbe15..cf3b9da 100644
+--- a/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
++++ b/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+@@ -1,3 +1,6 @@
++import type { AdmissionDeclaration, MemberAdmission } from "../../domain/value-objects/member-admission.js";
++import { statusEvent, type StatusEvent } from "../../domain/status-history.js";
++import { assertFirebaseTransaction } from "../../../../shared/infrastructure/firebase-transaction.js";
+ import { FieldPath, FieldValue } from "firebase-admin/firestore";
+ import { getFirebaseFirestore } from "../../../../config/firebase.js";
+ import { readDocument, readDocuments, readQuery, writeDocument } from "../../../../shared/infrastructure/firebase-transaction.js";
+@@ -55,14 +58,35 @@ export class FirebaseMemberRepository implements MemberRepository {
+     return memberPage(documents.docs.map((document) => restoreMember(document.id, document.data())), options);
+   }
+ 
+-  save(member: Member) {
+-    return writeDocument(this.collection.doc(member.id.getValue()), serializeMember(member));
++  private history(id: MemberId) {
++    return this.collection.doc(id.getValue()).collection("status_history");
+   }
+ 
+-  updateStatus(member: Member) {
+-    return writeDocument(this.collection.doc(member.id.getValue()), {
++  async statusHistory(id: MemberId, limit: number, before?: number) {
++    const events = this.history(id).orderBy("sequence", "desc");
++    const page = (before === undefined ? events : events.startAfter(before)).limit(limit);
++    return (await readQuery(page)).docs.map((snapshot) => statusEvent.parse(snapshot.data()));
++  }
++
++  async save(member: Member, initialStatus?: StatusEvent) {
++    if (initialStatus) assertFirebaseTransaction();
++    await writeDocument(this.collection.doc(member.id.getValue()), serializeMember(member));
++    if (initialStatus) await writeDocument(this.history(member.id).doc(String(initialStatus.sequence)), initialStatus);
++  }
++
++  async updateStatus(member: Member, event?: StatusEvent) {
++    if (event) assertFirebaseTransaction();
++    await writeDocument(this.collection.doc(member.id.getValue()), {
+       status: member.status, updatedAt: member.updatedAt.toISOString(),
+     }, true);
++    if (event) await writeDocument(this.history(member.id).doc(String(event.sequence)), event);
++  }
++
++  async completeAdmission(member: Member, admission: MemberAdmission | undefined, now: Date, declaration?: AdmissionDeclaration) {
++    const updated = member.withInitialAdmission(admission, now, declaration);
++    assertFirebaseTransaction();
++    await writeDocument(this.collection.doc(member.id.getValue()), { ...(admission && { admission }), ...(declaration && { admissionDeclaration: declaration }), updatedAt: now.toISOString() }, true);
++    return updated;
+   }
+ 
+   update(member: Member) {
+diff --git a/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts b/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts
+index 8dd309e..d0239c6 100644
+--- a/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts
++++ b/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts
+@@ -1,3 +1,5 @@
++import type { AdmissionDeclaration, MemberAdmission } from "../../domain/value-objects/member-admission.js";
++import type { StatusEvent } from "../../domain/status-history.js";
+ import { memberPage } from "../../domain/repositories/member-page.js";
+ import type {
+     Member,
+@@ -26,6 +28,8 @@ import type {
+   {
+     constructor(private readonly includeContactSearch = true) {}
+ 
++    private readonly history = new Map<string, StatusEvent[]>();
++
+     private readonly members =
+       new Map<string, Member>();
+   
+@@ -110,7 +114,9 @@ import type {
+ 
+     save(
+       member: Member,
++      initialStatus?: StatusEvent,
+     ): Promise<void> {
++      if (initialStatus) this.history.set(member.id.getValue(), [initialStatus]);
+       this.members.set(
+         member.id.getValue(),
+         member,
+@@ -119,10 +125,26 @@ import type {
+       return Promise.resolve();
+     }
+   
+-    updateStatus(member: Member): Promise<void> {
++    updateStatus(member: Member, event?: StatusEvent): Promise<void> {
++      if (event) {
++        const id = member.id.getValue();
++        const events = this.history.get(id) ?? [];
++        this.history.set(id, [event, ...events]);
++      }
+       return this.update(member);
+     }
+ 
++    statusHistory(id: MemberId, limit: number, before?: number): Promise<StatusEvent[]> {
++      return Promise.resolve((this.history.get(id.getValue()) ?? [])
++        .filter((event) => before === undefined || event.sequence < before).slice(0, limit));
++    }
++
++  async completeAdmission(member: Member, admission: MemberAdmission | undefined, now: Date, declaration?: AdmissionDeclaration) {
++    const updated = member.withInitialAdmission(admission, now, declaration);
++    await this.update(updated);
++    return updated;
++  }
++
+     update(
+       member: Member,
+     ): Promise<void> {
+diff --git a/src/modules/members/presentation/member-invitation.routes.ts b/src/modules/members/presentation/member-invitation.routes.ts
+index bfea6f4..16950ec 100644
+--- a/src/modules/members/presentation/member-invitation.routes.ts
++++ b/src/modules/members/presentation/member-invitation.routes.ts
+@@ -6,6 +6,7 @@ import type { AuthorizationService } from "../../authorization/application/autho
+ import { authorizedMutation } from "../../authorization/presentation/business-access.js";
+ import { OrganizationId } from "../../organizations/domain/value-objects/organization-id.js";
+ import type { MemberRepository } from "../domain/repositories/member.repository.js";
++import { memberInvitationAccountId } from "../domain/member-username-reservation.js";
+ import { MemberId } from "../domain/value-objects/member-id.js";
+ 
+ const parameters = z.object({ id: z.uuid(), memberId: z.uuid().regex(/^[a-f\d]{8}-[a-f\d]{4}-[1-5]/i) });
+@@ -21,21 +22,24 @@ export function memberInvitationRoutes(
+     const parsed = parameters.safeParse(request.params);
+     if (!parsed.success || request.body !== undefined) throw new AppError("Invalid invitation input", "INVALID_MEMBER_INVITATION", 400);
+     const { id, memberId } = parsed.data;
+-    const accountId = "ikbs-member-" + id + "-" + memberId;
+-    const email = await authorizedMutation(request, async () => {
++    const accountId = memberInvitationAccountId(id, memberId);
++    const { email, organizationName } = await authorizedMutation(request, async (decision) => {
+       const member = await members(OrganizationId.create(id)).findById(MemberId.create(memberId));
+       if (!member) throw new AppError("Member not found", "MEMBER_NOT_FOUND", 404);
+       if (member.status !== "ACTIVE") throw new AppError("Member is not active", "MEMBER_INVITATION_INACTIVE", 409);
+       const grant = await authorization.prepareMemberInvitation(id, memberId, accountId, member.email, Date.now());
+       if (grant.needsAccount) {
+-        const register = await access.prepareNewAccount(accountId, member.email, member.firstName + " " + member.lastName);
++        const username = member.username.getValue();
++        const reserved = await access.hasMemberUsernameReservation?.(accountId, username);
++        const register = await access.prepareNewAccount(accountId, member.email,
++          member.firstName + " " + member.lastName, reserved ? username : undefined);
+         await register();
+       }
+       await grant.save();
+-      return member.email;
++      return { email: member.email, organizationName: decision.organizationName };
+     });
+     try {
+-      await access.sendAccessEmail(accountId, email, true);
++      await access.sendAccessEmail(accountId, email, true, undefined, undefined, organizationName);
+       return reply.code(200).send({ status: "SENT" });
+     } catch {
+       request.log.warn({ memberId, organizationId: id }, "Member invitation delivery remains pending");
+diff --git a/src/modules/members/presentation/member.routes.ts b/src/modules/members/presentation/member.routes.ts
+index 65b5ca1..3e4dfb6 100644
+--- a/src/modules/members/presentation/member.routes.ts
++++ b/src/modules/members/presentation/member.routes.ts
+@@ -1,3 +1,7 @@
++import type { ApprovalAccess } from "../../auth/application/approval-access.js";
++import { civilDate } from "../../member-categories/application/calendar.js";
++import { DomainError } from "../../../shared/errors/domain-error.js";
++import { declareAdmission, initialAdmissionDeclaration, type AdmissionDeclaration } from "../domain/value-objects/member-admission.js";
+ import type { Clock, OrganizationCalendar } from "../../member-categories/application/calendar.js";
+ import type { FastifyInstance } from "fastify";
+ import { z } from "zod";
+@@ -21,6 +25,8 @@ const listQuery = z.strictObject({
+   page: z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().max(100_000)).optional(),
+   limit: z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().max(100)).optional(),
+   search: z.string().trim().max(100).optional(),
++  sort: z.enum(["firstName", "code", "status"]).optional(),
++  order: z.enum(["asc", "desc"]).optional(),
+   status: z.enum(memberStatuses).optional(),
+ });
+ 
+@@ -34,7 +40,7 @@ const createBody = z.strictObject({
+   joinedOn: z.string(),
+   firstName: name,
+   lastName: name,
+-  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,50}$/),
++  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,50}$/).optional(),
+   email,
+   phone: phone.optional(),
+   address: address.optional(),
+@@ -58,11 +64,23 @@ function toDirectoryEntry(member: Member) {
+   };
+ }
+ 
++function personalAdmission(member: Member) {
++  const declaration = member.admissionDeclaration;
++  const last = declaration?.entries.at(-1);
++  return {
++    state: member.admission ? "VALIDATED" : declaration?.correctionReason ? "CORRECTION_REQUIRED" : declaration ? "PENDING" : "MISSING",
++    declaredOn: last?.joinedOn ?? null,
++    version: declaration?.version ?? null,
++    correctionReason: declaration?.correctionReason ?? null,
++  };
++}
++
+ function toMemberDetail(member: Member, includePersonal: boolean) {
+   return {
+     ...toDirectoryEntry(member),
+     joinedOn: member.admission?.joinedOn ?? null,
+     ...(includePersonal && { personal: {
++      username: member.username.getValue(),
+       email: member.email,
+       phone: member.phone ?? null,
+       address: member.address ?? null,
+@@ -74,15 +92,16 @@ function toMemberDetail(member: Member, includePersonal: boolean) {
+ export function memberRoutes(app: FastifyInstance, repositoryFor: (id: OrganizationId) => MemberRepository,
+   codeGenerator: MemberCodeGenerator, calendar: OrganizationCalendar, clock: Clock, categories?: MemberCategories,
+   runArchive = <T>(operation: () => Promise<T>) => operation(),
++  access?: ApprovalAccess,
+ ) {
+   app.post("/organizations/:id/members", { bodyLimit: 4096 }, async (request, reply) => {
+     const { id } = parse(listParams, request.params);
+-    const { phone, address, gender, ...required } = parse(createBody, request.body);
+-    const input = { ...required, ...(phone !== undefined && { phone }),
++    const { phone, address, gender, username, ...required } = parse(createBody, request.body);
++    const input = { ...required, ...(username !== undefined && { username }), ...(phone !== undefined && { phone }),
+       ...(address !== undefined && { address }), ...(gender !== undefined && { gender }) };
+     const member = await authorizedMutation(request, (_decision, actor) =>
+-      new CreateMemberUseCase(repositoryFor(OrganizationId.create(id)), codeGenerator, calendar, clock).execute(input, id, actor));
+-    return reply.code(201).send(toDirectoryEntry(member));
++      new CreateMemberUseCase(repositoryFor(OrganizationId.create(id)), codeGenerator, calendar, clock, access).execute(input, id, actor));
++    return reply.code(201).send({ ...toDirectoryEntry(member), username: member.username.getValue() });
+   });
+ 
+   app.patch("/organizations/:id/members/:memberId", { bodyLimit: 4096 }, async (request) => {
+@@ -102,35 +121,135 @@ export function memberRoutes(app: FastifyInstance, repositoryFor: (id: Organizat
+ 
+   app.patch("/organizations/:id/members/:memberId/status", { bodyLimit: 1024 }, async (request) => {
+     const { id, memberId } = parse(detailParams, request.params);
+-    const { expectedStatus, status } = parse(z.strictObject({
++    const { expectedStatus, status, expectedVersion, reason } = parse(z.strictObject({
+       expectedStatus: z.enum(memberStatuses),
++      expectedVersion: z.int().nonnegative().optional(),
++      reason: z.string().trim().min(1).max(300).optional(),
+       status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]),
+     }), request.body);
+     const mutation = () => authorizedMutation(request, (_decision, actor) =>
+       new ChangeMemberStatusUseCase(repositoryFor(OrganizationId.create(id))).execute(memberId, expectedStatus, status,
+         categories ? (instant) => categories.prepareArchive(id, memberId, actor, instant) : undefined,
+-        categories ? () => categories.clock.now() : undefined));
++        () => clock.now(), { actor, reason: reason ?? null, ...(expectedVersion !== undefined && { expectedVersion }) }));
+     const member = await (status === "ARCHIVED" ? runArchive(mutation) : mutation());
+     return toDirectoryEntry(member);
+   });
+ 
+   app.get("/organizations/:id/members", async (request) => {
+     const { id } = parse(listParams, request.params);
+-    const { page = 1, limit = 10, search, status } = parse(listQuery, request.query);
+-    if (status === "ARCHIVED" && !organizationDecision(request).canReadMemberArchives) {
++    const { page = 1, limit = 10, search, status, sort, order } = parse(listQuery, request.query);
++    if (!organizationDecision(request).canReadMemberDirectory || (status === "ARCHIVED" && !organizationDecision(request).canReadMemberArchives)) {
+       throw new AppError("Permission denied", "FORBIDDEN", 403);
+     }
+     const result = await new ListMembersUseCase(repositoryFor(OrganizationId.create(id))).execute({
+-      page, limit, ...(search && { search }), ...(status && { status }),
++      page, limit, ...(search && { search }), ...(status && { status }), ...(sort && { sort }), ...(order && { order }),
+     });
+     return { items: result.items.map(toDirectoryEntry), total: result.total, page, limit };
+   });
+ 
++  for (const [purpose, activeOnly] of [["participation", true], ["configuration", false]] as const) {
++    app.get("/organizations/:id/members/" + purpose + "-options", async (request, reply) => {
++      const { id } = parse(listParams, request.params);
++      const { page = 1, limit = 10, search, status } = parse(listQuery.pick({
++        page: true, limit: true, search: true, status: true,
++      }), request.query);
++      if (status === "ARCHIVED") throw new AppError("Permission denied", "FORBIDDEN", 403);
++      const result = await new ListMembersUseCase(repositoryFor(OrganizationId.create(id))).execute({
++        page, limit, ...(search && { search }), ...((activeOnly || status) && { status: activeOnly ? "ACTIVE" : status! }),
++      });
++      return reply.header("Cache-Control", "private, no-store").send({
++        items: result.items.map(toDirectoryEntry), total: result.total, page, limit,
++      });
++    });
++  }
++
++  app.get("/organizations/:id/members/me", async (request) => {
++    const { id } = parse(listParams, request.params);
++    const { linkedMemberId, manageOrganizationSettings } = organizationDecision(request);
++    if (!linkedMemberId) throw new AppError("Member not found", "MEMBER_NOT_FOUND", 404);
++    const repo = repositoryFor(OrganizationId.create(id));
++    const member = await new GetMemberUseCase(repo).execute(linkedMemberId, false);
++    const canCompleteAdmission = manageOrganizationSettings && member.admissionEvidence === "MISSING" &&
++      (await repo.statusHistory(member.id, 1, 2))[0]?.source === "FOUNDER_APPROVAL";
++    return { ...toMemberDetail(member, true), admissionDeclaration: personalAdmission(member), canCompleteAdmission: canCompleteAdmission === true };
++  });
++
++  app.patch("/organizations/:id/members/me/admission", { bodyLimit: 1024 }, async (request) => {
++    const { id } = parse(listParams, request.params);
++    const { joinedOn, version } = parse(z.strictObject({
++      joinedOn: z.string().optional(), version: z.int().positive().optional(),
++    }), request.body);
++    return authorizedMutation(request, async (decision, actor) => {
++      if (!decision.linkedMemberId) throw new AppError("Permission denied", "FORBIDDEN", 403);
++      const repo = repositoryFor(OrganizationId.create(id));
++      const member = await new GetMemberUseCase(repo).execute(decision.linkedMemberId, false);
++      const first = (await repo.statusHistory(member.id, 1, 2))[0];
++      if (first?.source !== "FOUNDER_APPROVAL") throw new AppError("Permission denied", "FORBIDDEN", 403);
++      const timeZone = await calendar.resolveTimeZone(id);
++      if (!timeZone) throw new AppError("Organization calendar unavailable", "ORGANIZATION_CALENDAR_UNAVAILABLE", 409);
++      const now = clock.now();
++      if (member.admissionEvidence !== "MISSING" || member.status === "ARCHIVED") {
++        throw new AppError("Admission cannot be completed", "MEMBER_ADMISSION_ALREADY_RECORDED", 409);
++      }
++      const pending = member.admissionDeclaration;
++      if (version !== pending?.version) {
++        throw new AppError("Admission declaration has changed", "MEMBER_ADMISSION_VERSION_CONFLICT", 409);
++      }
++      let declaration: AdmissionDeclaration | undefined;
++      const current = pending?.entries.at(-1)?.joinedOn;
++      if (pending) {
++        const entries = [...pending.entries];
++        if (joinedOn !== undefined && joinedOn !== current) {
++          if (!pending.correctionReason || entries.length >= 25) {
++            throw new AppError("Admission declaration cannot be corrected", "MEMBER_ADMISSION_CORRECTION_UNAVAILABLE", 409);
++          }
++          entries.push(...initialAdmissionDeclaration(joinedOn, actor, now).entries);
++        }
++        declaration = { ...pending, entries, version: pending.version + 1, correctionReason: null };
++      }
++      const value = joinedOn ?? current;
++      if (value === undefined) throw new AppError("Admission date required", "MEMBER_ADMISSION_DATE_INVALID", 400);
++      let admission;
++      try {
++        admission = declareAdmission(value, civilDate(now, timeZone), timeZone, actor, now);
++      } catch (error) {
++        if (!declaration || !(error instanceof DomainError) ||
++            (error.code !== "MEMBER_ADMISSION_DATE_INVALID" && error.code !== "MEMBER_ADMISSION_DATE_FUTURE")) throw error;
++        declaration.correctionReason = error.code;
++      }
++      const updated = await repo.completeAdmission(member, admission, now, declaration);
++      return { ...toMemberDetail(updated, true), admissionDeclaration: personalAdmission(updated), canCompleteAdmission: !admission };
++    });
++  });
++
++  app.get("/organizations/:id/members/:memberId/status-history", async (request, reply) => {
++    const { id, memberId } = parse(detailParams, request.params);
++    const numeric = z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().positive());
++    const { limit = 20, before } = parse(z.strictObject({ limit: numeric.pipe(z.int().max(100)).optional(), before: numeric.optional() }), request.query);
++    const decision = organizationDecision(request);
++    const administrative = decision.canReadMemberArchives === true;
++    if (!administrative && decision.linkedMemberId !== memberId) throw new AppError("Permission denied", "FORBIDDEN", 403);
++    const repo = repositoryFor(OrganizationId.create(id));
++    const member = await new GetMemberUseCase(repo).execute(memberId, administrative);
++
++    const last = (await repo.statusHistory(member.id, 1))[0];
++    const events = before === undefined ? await repo.statusHistory(member.id, limit + 1)
++      : await repo.statusHistory(member.id, limit + 1, before);
++    reply.header("Cache-Control", "private, no-store");
++    return { currentStatus: member.status, version: last?.sequence ?? 0, knownFrom: last?.knownFrom ?? null,
++      items: events.slice(0, limit).map(event => administrative ? event : {
++        sequence: event.sequence, status: event.status, previousStatus: event.previousStatus,
++        effectiveAt: event.effectiveAt, recordedAt: event.recordedAt,
++      }), nextBefore: events.length > limit ? events[limit - 1]?.sequence ?? null : null };
++  });
++
+   app.get("/organizations/:id/members/:memberId", async (request) => {
+     const { id, memberId } = parse(detailParams, request.params);
+     const decision = organizationDecision(request);
++    const own = decision.linkedMemberId === memberId;
++    if (!own && !decision.canReadMemberDirectory) throw new AppError("Permission denied", "FORBIDDEN", 403);
+     const member = await new GetMemberUseCase(repositoryFor(OrganizationId.create(id)))
+       .execute(memberId, decision.canReadMemberArchives === true);
+-    return toMemberDetail(member, decision.canReadMemberPersonalDetails === true);
++    return toMemberDetail(member, own || decision.canReadMemberPersonalDetails === true);
+   });
+ }
+diff --git a/src/modules/membership-requests/application/organization-enrollment.ts b/src/modules/membership-requests/application/organization-enrollment.ts
+index c6606cd..9200e7a 100644
+--- a/src/modules/membership-requests/application/organization-enrollment.ts
++++ b/src/modules/membership-requests/application/organization-enrollment.ts
+@@ -1,6 +1,7 @@
++import { beginStatusHistory } from "../../members/domain/status-history.js";
+ import type { FounderAdmissionInput } from "./use-cases/approve-membership-request.js";
+ import { civilDate, type Clock } from "../../member-categories/application/calendar.js";
+-import { declareAdmission } from "../../members/domain/value-objects/member-admission.js";
++import { declareAdmission, initialAdmissionDeclaration } from "../../members/domain/value-objects/member-admission.js";
+ import type { OrganizationSettings } from "../../organization-settings/application/organization-settings.js";
+ import { randomUUID } from "node:crypto";
+ import { AppError } from "../../../shared/errors/app-error.js";
+@@ -32,7 +33,11 @@ export class OrganizationEnrollment {
+ 
+   async provision(request: MembershipRequest, { founderJoinedOn, organizationTimeZone, actor }: FounderAdmissionInput) {
+     const now = this.clock.now();
+-    const admission = declareAdmission(founderJoinedOn, civilDate(now, organizationTimeZone), organizationTimeZone, actor, now);
++    const admissionDeclaration = founderJoinedOn !== undefined && !organizationTimeZone
++      ? initialAdmissionDeclaration(founderJoinedOn, actor, now) : undefined;
++    const admission = founderJoinedOn !== undefined && organizationTimeZone
++      ? declareAdmission(founderJoinedOn, civilDate(now, organizationTimeZone), organizationTimeZone, actor, now)
++      : undefined;
+     const newAccount = !request.applicantId;
+     if (newAccount && (!request.claimDigest || !this.access)) {
+       throw new AppError("Applicant account unavailable", "APPLICANT_ACCOUNT_UNAVAILABLE", 409);
+@@ -52,21 +57,21 @@ export class OrganizationEnrollment {
+       status: "ACTIVE", createdAt: now, updatedAt: now, name: request.organizationName,
+       description: request.organizationObjective });
+     const code = await this.memberCodes.generate();
+-    const member = Member.create({ id: memberId, code, createdAt: now, admission,
++    const member = Member.create({ id: memberId, code, createdAt: now, ...(admission && { admission }), ...(admissionDeclaration && { admissionDeclaration }),
+       firstName: request.firstName, lastName: request.lastName, email: founder.email,
+       username: MemberUsername.create("membre-" + memberId.getValue()),
+       ...(request.phone && { phone: request.phone }), ...(request.address && { address: request.address }),
+     });
+ 
+     // The authorized HTTP mutation supplies the shared Firestore transaction.
+-    await this.settings.change(id.toString(), 0, { timeZone: organizationTimeZone }, actor, "ADMIN");
++    if (organizationTimeZone) await this.settings.change(id.toString(), 0, { timeZone: organizationTimeZone }, actor, "ADMIN");
+     if (register) {
+       await register();
+       request.claim(accountId);
+     }
+     await this.organizations.save(organization);
+     await this.memberCodes.confirm?.(code);
+-    await this.members(id).save(member);
++    await this.members(id).save(member, beginStatusHistory(now, actor, "FOUNDER_APPROVAL"));
+     await founder.save(id.toString(), memberId.getValue());
+     return id.toString();
+   }
+diff --git a/src/modules/membership-requests/application/use-cases/approve-membership-request.ts b/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
+index c9a31ce..627a6ee 100644
+--- a/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
++++ b/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
+@@ -4,7 +4,7 @@ import type { MembershipRequest } from "../../domain/entities/membership-request
+ import type { MembershipRequestRepository } from "../../domain/repositories/membership-request.repository.js";
+ import { MembershipRequestId } from "../../domain/value-objects/membership-request-id.js";
+ 
+-export interface FounderAdmissionInput { founderJoinedOn: string; organizationTimeZone: string; actor: string }
++export interface FounderAdmissionInput { founderJoinedOn?: string; organizationTimeZone?: string; actor: string }
+ 
+ export class ApproveMembershipRequestUseCase {
+   constructor(
+diff --git a/src/modules/membership-requests/application/use-cases/list-membership-requests.ts b/src/modules/membership-requests/application/use-cases/list-membership-requests.ts
+index 6d645bf..9663b2f 100644
+--- a/src/modules/membership-requests/application/use-cases/list-membership-requests.ts
++++ b/src/modules/membership-requests/application/use-cases/list-membership-requests.ts
+@@ -10,6 +10,8 @@ import type {
+   export interface ListMembershipRequestsInput {
+     page?: number;
+     limit?: number;
++    sort?: "reference" | "organizationName" | "firstName" | "status" | "createdAt";
++    order?: "asc" | "desc";
+     search?: string;
+     status?: MembershipRequestStatus;
+   }
+@@ -29,6 +31,8 @@ import type {
+       return this.membershipRequestRepository.findAll({
+         page,
+         limit,
++        ...(input.sort && { sort: input.sort }),
++        ...(input.order && { order: input.order }),
+   
+         ...(input.search !== undefined && {
+           search: input.search,
+diff --git a/src/modules/membership-requests/domain/repositories/membership-request.repository.ts b/src/modules/membership-requests/domain/repositories/membership-request.repository.ts
+index 263cf09..11a95b6 100644
+--- a/src/modules/membership-requests/domain/repositories/membership-request.repository.ts
++++ b/src/modules/membership-requests/domain/repositories/membership-request.repository.ts
+@@ -1,3 +1,4 @@
++import { catalogueOrder } from "../../../../shared/application/catalogue-sort.js";
+ import type {
+     MembershipRequest,
+     MembershipRequestStatus,
+@@ -12,6 +13,8 @@ import { MembershipRequestReference } from "../value-objects/membership-request-
+   export interface MembershipRequestListOptions {
+     page: number;
+     limit: number;
++    sort?: "reference" | "organizationName" | "firstName" | "status" | "createdAt";
++    order?: "asc" | "desc";
+     search?: string;
+     status?: MembershipRequestStatus;
+   }
+@@ -41,4 +44,14 @@ import { MembershipRequestReference } from "../value-objects/membership-request-
+     update(
+       membershipRequest: MembershipRequest,
+     ): Promise<void>;
+-  }
+\ No newline at end of file
++  }
++export function requestOrder(options: MembershipRequestListOptions) {
++  const sort = options.sort ?? "createdAt";
++  return catalogueOrder<MembershipRequest, typeof sort>(sort, options.order ?? "desc", (item) => item.id.getValue(),
++    (item) => {
++      if (sort === "createdAt") return item.createdAt.getTime();
++      if (sort === "reference") return item.reference.getValue();
++      if (sort === "firstName") return item.firstName + " " + item.lastName;
++      return item[sort];
++    });
++}
+diff --git a/src/modules/membership-requests/infrastructure/repositories/firebase-membership-request.repository.ts b/src/modules/membership-requests/infrastructure/repositories/firebase-membership-request.repository.ts
+index 8180680..1691451 100644
+--- a/src/modules/membership-requests/infrastructure/repositories/firebase-membership-request.repository.ts
++++ b/src/modules/membership-requests/infrastructure/repositories/firebase-membership-request.repository.ts
+@@ -1,3 +1,4 @@
++import { requestOrder } from "../../domain/repositories/membership-request.repository.js";
+ import { readDocument, readQuery, writeDocument } from "../../../../shared/infrastructure/firebase-transaction.js";
+ import type {
+     Query,
+@@ -125,11 +126,7 @@ import type {
+         );
+       }
+   
+-      items.sort(
+-        (first, second) =>
+-          second.createdAt.getTime() -
+-          first.createdAt.getTime(),
+-      );
++      items.sort(requestOrder(options));
+   
+       const total = items.length;
+   
+diff --git a/src/modules/membership-requests/infrastructure/repositories/in-memory-membership-request.repository.ts b/src/modules/membership-requests/infrastructure/repositories/in-memory-membership-request.repository.ts
+index aaf36a5..c28acce 100644
+--- a/src/modules/membership-requests/infrastructure/repositories/in-memory-membership-request.repository.ts
++++ b/src/modules/membership-requests/infrastructure/repositories/in-memory-membership-request.repository.ts
+@@ -1,3 +1,4 @@
++import { requestOrder } from "../../domain/repositories/membership-request.repository.js";
+ import type {
+     MembershipRequest,
+   } from "../../domain/entities/membership-request.js";
+@@ -88,11 +89,7 @@ import type {
+         );
+       }
+ 
+-      result.sort(
+-        (first, second) =>
+-          second.createdAt.getTime() -
+-          first.createdAt.getTime(),
+-      );
++      result.sort(requestOrder(options));
+   
+       const total = result.length;
+   
+diff --git a/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts b/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
+index 599e6a2..beb2367 100644
+--- a/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
++++ b/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
+@@ -13,7 +13,7 @@ import { MembershipRequestPresenter } from "../presenters/membership-request.pre
+ 
+ type ReviewRequest = FastifyRequest<{ Params: { id: string } }>;
+ 
+-const approvalBody = z.strictObject({ founderJoinedOn: z.string(), organizationTimeZone: ianaTimeZone });
++const approvalBody = z.strictObject({ founderJoinedOn: z.string().optional(), organizationTimeZone: ianaTimeZone.optional() });
+ 
+ export class ApproveMembershipRequestController {
+   constructor(
+@@ -24,9 +24,9 @@ export class ApproveMembershipRequestController {
+ 
+   async handle(request: ReviewRequest, reply: FastifyReply): Promise<void> {
+     const approved = await authorizedMutation(request, (_decision, actor) => {
+-      const result = approvalBody.safeParse(request.body);
++      const result = approvalBody.safeParse(request.body === undefined ? {} : request.body);
+       if (!result.success) throw new AppError("Invalid founder admission", "INVALID_FOUNDER_ADMISSION", 400);
+-      return this.useCase.execute(request.params.id, { ...result.data, actor });
++      return this.useCase.execute(request.params.id, { actor, ...(result.data.founderJoinedOn !== undefined && { founderJoinedOn: result.data.founderJoinedOn }), ...(result.data.organizationTimeZone !== undefined && { organizationTimeZone: result.data.organizationTimeZone }) });
+     });
+     const result = await this.send(request, approved);
+     await reply.send(MembershipRequestPresenter.toHTTP(result));
+diff --git a/src/modules/membership-requests/presentation/controllers/list-membership-requests.controller.ts b/src/modules/membership-requests/presentation/controllers/list-membership-requests.controller.ts
+index a2fbb7b..333e668 100644
+--- a/src/modules/membership-requests/presentation/controllers/list-membership-requests.controller.ts
++++ b/src/modules/membership-requests/presentation/controllers/list-membership-requests.controller.ts
+@@ -49,6 +49,8 @@ import type {
+         await this.useCase.execute({
+           page: data.page,
+           limit: data.limit,
++          ...(data.sort && { sort: data.sort }),
++          ...(data.order && { order: data.order }),
+   
+           ...(data.search !== undefined && {
+             search: data.search,
+diff --git a/src/modules/membership-requests/presentation/schemas/list-membership-requests.schema.ts b/src/modules/membership-requests/presentation/schemas/list-membership-requests.schema.ts
+index 465d13f..20250b3 100644
+--- a/src/modules/membership-requests/presentation/schemas/list-membership-requests.schema.ts
++++ b/src/modules/membership-requests/presentation/schemas/list-membership-requests.schema.ts
+@@ -2,6 +2,8 @@ import { z } from "zod";
+ 
+ export const listMembershipRequestsSchema =
+   z.object({
++    sort: z.enum(["reference", "organizationName", "firstName", "status", "createdAt"]).optional(),
++    order: z.enum(["asc", "desc"]).optional(),
+     page: z.coerce
+       .number()
+       .int()
+diff --git a/src/shared/application/catalogue-sort.ts b/src/shared/application/catalogue-sort.ts
+new file mode 100644
+index 0000000..6580057
+--- /dev/null
++++ b/src/shared/application/catalogue-sort.ts
+@@ -0,0 +1,18 @@
++export type SortOrder = "asc" | "desc";
++
++const textOrder = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
++
++export function catalogueOrder<T extends object, K extends keyof T>(
++  key: K, order: SortOrder, identity: (item: T) => string,
++  value: (item: T) => string | number | null = (item) => String(item[key]),
++) {
++  return (left: T, right: T): number => {
++    const a = value(left);
++    const b = value(right);
++    const primary = a === null || b === null ? 0
++      : typeof a === "number" && typeof b === "number" ? a - b : textOrder.compare(String(a), String(b));
++    if (a === null && b !== null) return 1;
++    if (a !== null && b === null) return -1;
++    return primary * (order === "asc" ? 1 : -1) || identity(left).localeCompare(identity(right));
++  };
++}
+diff --git a/tests/integration/auth/auth-store.firebase.test.ts b/tests/integration/auth/auth-store.firebase.test.ts
+index fd22117..a2a974b 100644
+--- a/tests/integration/auth/auth-store.firebase.test.ts
++++ b/tests/integration/auth/auth-store.firebase.test.ts
+@@ -1,4 +1,6 @@
+ import { randomUUID } from "node:crypto";
++import { firebaseTransaction } from "../../../src/shared/infrastructure/firebase-transaction.js";
++
+ import { expect, it } from "vitest";
+ import { getTestFirestore } from "../../helpers/firestore.js";
+ import { FirebaseAuthStore } from "../../../src/modules/auth/infrastructure/auth-store.js";
+@@ -34,3 +36,35 @@ it("enforces alias uniqueness, transactional revocation and shared limits in Fir
+   }
+   expect(await two.consume(suffix, "ip", 0)).toBe(900);
+ }, 20_000);
++
++it("serializes global username reservations, protects ownership and rolls back prepared writes", async () => {
++  const firestore = getTestFirestore();
++  const identities = new StoredIdentities(new FirebaseAuthStore(firestore));
++  const prefix = "fixture" + randomUUID().replaceAll("-", "");
++  const candidates = [prefix + "01", prefix + "02"];
++  const reserve = (owner: string, options = candidates) => firebaseTransaction(firestore, async () => {
++    const prepared = await identities.prepareMemberUsername(owner, options);
++    if (!prepared) throw new Error("No available username");
++    await prepared.save();
++    return prepared.username;
++  });
++  const [first, second] = await Promise.all([reserve("org-a"), reserve("org-b")]);
++  expect([first, second].sort()).toEqual(candidates);
++  expect(await identities.resolve(first.toUpperCase())).toBeNull();
++  const identity = { id: "org-a", email: prefix + "@example.test", username: first, displayName: "Fixture",
++    memberId: null, enabled: true, epoch: 0, issuer: "test", subject: prefix };
++  expect(await identities.register(identity)).toBe(false);
++  await firebaseTransaction(firestore, async () => {
++    expect(await identities.prepareRegistration({ ...identity, id: "org-c" }, true)).toBeNull();
++    const save = await identities.prepareRegistration(identity, true);
++    expect(save).not.toBeNull();
++    await save!();
++  });
++  expect(await identities.resolve(first.toUpperCase())).toEqual(await identities.resolve(identity.email));
++  const rolledBack = prefix + "03";
++  await expect(firebaseTransaction(firestore, async () => {
++    await reserve("rollback", [rolledBack]);
++    throw new Error("Fixture rollback");
++  })).rejects.toThrow("Fixture rollback");
++  expect(await reserve("org-d", [rolledBack])).toBe(rolledBack);
++}, 20_000);
+diff --git a/tests/integration/commissions/participation.http.test.ts b/tests/integration/commissions/participation.http.test.ts
+index 2bde49b..1f37b17 100644
+--- a/tests/integration/commissions/participation.http.test.ts
++++ b/tests/integration/commissions/participation.http.test.ts
+@@ -95,7 +95,7 @@ it("scopes and versions historical participation, including critical races", asy
+     url: organization(home) + "/members/" + id + "/status", headers: lifecycle.headers, payload: { expectedStatus, status } });
+ 
+   const suspend = (id: string) => {
+-    const execute = () => new ChangeMemberStatusUseCase(members(OrganizationId.create(home))).execute(id, "ACTIVE", "SUSPENDED");
++    const execute = () => new ChangeMemberStatusUseCase(members(OrganizationId.create(home))).execute(id, "ACTIVE", "SUSPENDED", undefined, undefined, { actor: "synthetic", reason: null });
+     return firestore ? firebaseTransaction(firestore, execute) : execute();
+   };
+ 
+@@ -125,6 +125,19 @@ it("scopes and versions historical participation, including critical races", asy
+   const first = additions.find(({ statusCode }) => statusCode === 201)!.json<{ id: string; startedAt: string }>();
+   expect(new Date(first.startedAt).toISOString()).toBe(first.startedAt);
+   expect((await post({ memberId: alice }, path(two.id))).statusCode).toBe(201);
++  const self = await fixture.account({ ...none, memberships: [{
++    organizationId: home, role: "MEMBER", active: true, memberId: alice, permissions: ["organization.read"],
++  }] });
++  const own = (id: string) => app.inject({ url: "/api/v1/organizations/" + id + "/members/me/commissions", headers: self.headers });
++  const ownResult = await own(home);
++  expect(ownResult.statusCode).toBe(200);
++  const ownItems = ownResult.json<{ items: { id: string; name: string; functions: unknown[] }[] }>().items;
++  expect(ownItems.map(({ id }) => id).sort()).toEqual([one.id, two.id].sort());
++  for (const item of ownItems) {
++    expect(typeof item.name).toBe("string");
++    expect(item.functions).toEqual([]);
++  }
++  expect((await own(away)).statusCode).toBe(404);
+   const foreignParticipation = await post({ memberId: foreignMember }, path(foreign.id, away), other.headers);
+   expect(foreignParticipation.statusCode).toBe(201);
+   expect((await close(foreignParticipation.json<{ id: string }>().id)).statusCode).toBe(404);
+diff --git a/tests/integration/member-categories/categories.http.test.ts b/tests/integration/member-categories/categories.http.test.ts
+index d57a837..c3914b4 100644
+--- a/tests/integration/member-categories/categories.http.test.ts
++++ b/tests/integration/member-categories/categories.http.test.ts
+@@ -273,7 +273,7 @@ it.skipIf(!firestore)("serializes Firestore races without orphan heads, periods
+ 
+   const suspension = () => unit.run(() => new ChangeMemberStatusUseCase(
+     new FirebaseMemberRepository(OrganizationId.create(a.org)),
+-  ).execute(k, "ACTIVE", "SUSPENDED"));
++  ).execute(k, "ACTIVE", "SUSPENDED", undefined, () => new Date(time), { actor: "synthetic", reason: null }));
+   const [suspended, race] = await Promise.allSettled([suspension(), a.assign(k, two.id, 0)]);
+   expect(suspended.status).toBe("fulfilled");
+   if (race.status !== "fulfilled") throw race.reason;
+@@ -287,7 +287,7 @@ it.skipIf(!firestore)("serializes Firestore races without orphan heads, periods
+   const retained = await a.member("Suspendu");
+   expect((await a.assign(retained, two.id, 0)).statusCode).toBe(200);
+   await unit.run(() => new ChangeMemberStatusUseCase(new FirebaseMemberRepository(OrganizationId.create(a.org)))
+-    .execute(retained, "ACTIVE", "SUSPENDED"));
++    .execute(retained, "ACTIVE", "SUSPENDED", undefined, () => new Date(time), { actor: "synthetic", reason: null }));
+   zones.delete(a.org);
+   expect((await a.current(retained)).assignment?.categoryId).toBe(two.id);
+   expect((await a.status(retained, "SUSPENDED", "ACTIVE")).statusCode).toBe(200);
+diff --git a/tests/integration/members/directory.http.test.ts b/tests/integration/members/directory.http.test.ts
+index 0f27a89..e1fe87e 100644
+--- a/tests/integration/members/directory.http.test.ts
++++ b/tests/integration/members/directory.http.test.ts
+@@ -1,3 +1,4 @@
++import { beginStatusHistory } from "../../../src/modules/members/domain/status-history.js";
+ import { ORGANIZATION_COLLECTION_NAME } from "../../../src/shared/utils/constante.js";
+ import { firebaseTransaction } from "../../../src/shared/infrastructure/firebase-transaction.js";
+ import { randomUUID } from "node:crypto";
+@@ -74,7 +75,7 @@ describe("organization member directory", () => {
+       repository(OrganizationId.create(other)).save(foreign),
+     ]);
+     const reader = await fixture.account({ ...none, memberships: [home, empty, unknown].map(organizationId =>
+-      ({ organizationId, active: true, role: "MEMBER", permissions: ["organization.read"] })) });
++      ({ organizationId, active: true, role: "MEMBER", permissions: ["organization.read", "members.read"] })) });
+     const denied = await fixture.account({ ...none, memberships: [
+       { organizationId: home, active: true, role: "MEMBER", permissions: [] },
+     ] });
+@@ -86,7 +87,37 @@ describe("organization member directory", () => {
+     expect((await get(directory(unknown))).statusCode).toBe(404);
+     expect((await get(directory(other))).statusCode).toBe(404);
+     expect((await get(directory(home) + "/" + foreign.id.getValue())).statusCode).toBe(404);
++    const personal = await fixture.account({ ...none, memberships: [{
++      organizationId: home, role: "MEMBER", active: true, permissions: ["organization.read"], memberId: first.id.getValue(),
++    }] });
++    const personalGet = (url: string) => app.inject({ url, headers: personal.headers });
++    expect((await personalGet(directory(home))).statusCode).toBe(403);
++    expect((await personalGet(directory(home) + "/" + second.id.getValue())).statusCode).toBe(403);
++    expect((await personalGet(directory(home) + "/me")).json()).toMatchObject({ id: first.id.getValue(), joinedOn: null });
++    expect((await personalGet(directory(home) + "/" + first.id.getValue() + "/status-history")).json())
++      .toMatchObject({ knownFrom: null, version: 0, items: [] });
++    const participantManager = await fixture.account({ ...none, memberships: [{
++      organizationId: home, role: "MEMBER", active: true,
++      permissions: ["organization.read", "commissions.read", "commissions.members.manage"],
++    }] });
++    const options = directory(home) + "/participation-options";
++    const pick = (url: string) => app.inject({ url, headers: participantManager.headers });
++    expect((await pick(directory(home))).statusCode).toBe(403);
++    expect((await pick(directory(home) + "/" + memberId)).statusCode).toBe(403);
++    expect((await pick(directory(other) + "/participation-options")).statusCode).toBe(404);
++    expect((await pick(directory(home) + "/configuration-options")).statusCode).toBe(403);
++    expect((await personalGet(options)).statusCode).toBe(403);
++    const choices = await pick(options + "?search=Awa");
++    expect(choices.statusCode).toBe(200);
++    expect(choices.json()).toEqual({ items: [{
++      id: memberId, code: first.code.getValue(), firstName: "Awa", lastName: "Démo", status: "ACTIVE",
++    }], total: 1, page: 1, limit: 10 });
++    await fixture.grants.replace(participantManager.id, none);
++    expect((await pick(options)).statusCode).toBe(404);
+     const list = await get(directory(home) + "?limit=1");
++    expect((await get(directory(home) + "?limit=1&sort=firstName&order=desc")).json())
++      .toMatchObject({ items: [{ firstName: "Moussa" }], total: 2 });
++    expect((await get(directory(home) + "?sort=email")).statusCode).toBe(400);
+     expect(list.statusCode).toBe(200);
+     expect(list.headers["cache-control"]).toBe("no-store");
+     const dto = { id: memberId, code: "MBR-2026-000001", firstName: "Awa", lastName: "Démo", status: "ACTIVE" };
+@@ -128,7 +159,7 @@ it("creates and renames atomically under the dedicated write permission", async
+     { organizationId: home, active: true, role: "ORGANIZATION_ADMIN", permissions: [] },
+   ] });
+   const reader = await fixture.account({ ...none, memberships: [
+-    { organizationId: home, active: true, role: "MEMBER", permissions: ["organization.read", "organization.profile.update"] },
++    { organizationId: home, active: true, role: "MEMBER", permissions: ["organization.read", "organization.profile.update", "members.read"] },
+   ] });
+   const input = { joinedOn: "2024-02-29", firstName: "Awa", lastName: "Écriture", username: "synthetic.f012", email: "synthetic.f012@example.test" };
+   const post = (headers: Record<string,string> = admin.headers, payload: object = input, id = home) =>
+@@ -170,8 +201,8 @@ it("creates and renames atomically under the dedicated write permission", async
+   const attempts = await Promise.all([post(), post(admin.headers, { ...input, email: input.email.toUpperCase() })]);
+   expect(attempts.map((response) => response.statusCode).sort()).toEqual([201,409]);
+   const created = attempts.find((response) => response.statusCode === 201)!.json<{id: string; code: string}>();
+-  expect(created).toMatchObject({ firstName: "Awa", lastName: "Écriture", status: "ACTIVE" });
+-  expect(Object.keys(created).sort()).toEqual(["code", "firstName", "id", "lastName", "status"]);
++  expect(created).toMatchObject({ firstName: "Awa", lastName: "Écriture", status: "ACTIVE", username: input.username });
++  expect(Object.keys(created).sort()).toEqual(["code", "firstName", "id", "lastName", "status", "username"]);
+   expect(created.code).toMatch(/^MBR-\d{4}-\d{6}$/);
+   expect((await post(admin.headers, { ...input, email: "else@example.test" })).json()).toMatchObject({ error: "MEMBER_USERNAME_ALREADY_EXISTS" });
+   const others = await Promise.all([1,2].map((value) => post(admin.headers, {
+@@ -192,10 +223,11 @@ it("creates and renames atomically under the dedicated write permission", async
+     });
+     const repo = repository(OrganizationId.create(home));
+     await expect(firebaseTransaction(getTestFirestore(), async () => {
+-      await repo.save(candidate);
++      await repo.save(candidate, beginStatusHistory(new Date("2026-12-10T23:30:00Z"), admin.id, "CREATION"));
+       throw new Error("synthetic rollback");
+     })).rejects.toThrow("synthetic rollback");
+     expect(await repo.findById(candidate.id)).toBeNull();
++    expect(await repo.statusHistory(candidate.id, 1)).toEqual([]);
+   }
+   calendarZone = "Pacific/Kiritimati";
+   try {
+@@ -216,11 +248,11 @@ it("creates and renames atomically under the dedicated write permission", async
+   expect((await patch(admin.headers, { joinedOn: "2020-01-01" })).statusCode).toBe(400);
+   const update = await patch();
+   expect(update.statusCode).toBe(200);
+-  expect(update.json()).toMatchObject({ ...created, joinedOn: input.joinedOn, lastName: "Renommée" });
++  const detailProjection = { id: created.id, code: created.code, firstName: "Awa", joinedOn: input.joinedOn, lastName: "Renommée", status: "ACTIVE" };
+   const detail = await app.inject({ url: directory(home) + "/" + created.id, headers: reader.headers });
+-  expect(detail.json()).toEqual({ ...created, joinedOn: input.joinedOn, lastName: "Renommée" });
+-  expect(update.json()).toEqual({ ...created, joinedOn: input.joinedOn, lastName: "Renommée",
+-    personal: { email: input.email, phone: null, address: null, gender: null } });
++  expect(detail.json()).toEqual(detailProjection);
++  expect(update.json()).toEqual({ ...detailProjection,
++    personal: { username: input.username, email: input.email, phone: null, address: null, gender: null } });
+   expect((await patch(admin.headers, { phone: "+221770000001" })).statusCode).toBe(400);
+   expect((await patch(admin.headers, { email: "invalide" })).statusCode).toBe(400);
+   expect((await patch(admin.headers, { email: "1" + input.email })).statusCode).toBe(409);
+@@ -233,7 +265,7 @@ it("creates and renames atomically under the dedicated write permission", async
+   const authorizedDetail = await app.inject({ url: directory(home) + "/" + created.id, headers: admin.headers });
+   expect(authorizedDetail.json()).toMatchObject({ personal: record });
+   expect((await app.inject({ url: directory(home) + "/" + created.id, headers: reader.headers })).json())
+-    .toEqual({ ...created, joinedOn: input.joinedOn, lastName: "Renommée" });
++    .toEqual({ id: created.id, code: created.code, firstName: "Awa", joinedOn: input.joinedOn, lastName: "Renommée", status: "ACTIVE" });
+   const cleared = await patch(admin.headers, { phone: null, address: null, gender: null });
+   expect(cleared.json()).toMatchObject({ personal: { email: record.email, phone: null, address: null, gender: null } });
+   expect((await post(admin.headers, { ...input, email: "phone@example.test", username: "phone.demo", phone: "123" })).statusCode).toBe(400);
+@@ -301,6 +333,12 @@ it("manages lifecycle atomically with an explicit archive grant", async () => {
+   expect((await patch("SUSPENDED", "ACTIVE", outsider.headers)).statusCode).toBe(404);
+   expect((await patch("SUSPENDED", "ACTIVE", manager.headers, directory + "/" + randomUUID())).statusCode).toBe(404);
+   expect((await patch("SUSPENDED", "INACTIVE")).statusCode).toBe(409);
++  const managerGrants = await fixture.grants.find(manager.id);
++  beforeMutation = () => fixture.grants.replace(manager.id, { ...managerGrants, memberships: [membership] });
++  expect((await patch("SUSPENDED", "ACTIVE")).statusCode).toBe(403);
++  expect((await store.findById(member.id))?.status).toBe("SUSPENDED");
++  expect(await store.statusHistory(member.id, 1)).toEqual([]);
++  await fixture.grants.replace(manager.id, managerGrants);
+   expect((await patch("SUSPENDED", "ACTIVE")).statusCode).toBe(200);
+   const competing = await Promise.all([patch("ACTIVE", "INACTIVE"), patch("ACTIVE", "INACTIVE")]);
+   expect(competing.map((entry) => entry.statusCode).sort()).toEqual([200, 409]);
+@@ -309,6 +347,28 @@ it("manages lifecycle atomically with an explicit archive grant", async () => {
+   expect((await patch("ARCHIVED", "ACTIVE")).statusCode).toBe(409);
+   const stored = await store.findById(member.id);
+   expect(stored?.status).toBe("ARCHIVED");
++  const historyUrl = detail + "/status-history";
++  const firstPage = await app.inject({ url: historyUrl + "?limit=1", headers: manager.headers });
++  expect(firstPage.statusCode, firstPage.body).toBe(200);
++  const history = firstPage.json<{ nextBefore: number }>();
++  expect(history).toMatchObject({ currentStatus: "ARCHIVED", items: [{ status: "ARCHIVED" }] });
++  const nextPage = await app.inject({ url: historyUrl + "?limit=1&before=" + history.nextBefore, headers: manager.headers });
++  expect(nextPage.json()).toMatchObject({ items: [{ status: "ACTIVE" }] });
++
++  const events = [...await store.statusHistory(member.id, 10)].reverse();
++  expect(events.map(({ sequence, status }) => ({ sequence, status }))).toEqual([
++    { sequence: 1, status: "ACTIVE" }, { sequence: 2, status: "INACTIVE" },
++    { sequence: 3, status: "ACTIVE" }, { sequence: 4, status: "ARCHIVED" },
++  ]);
++  expect(events[0]?.previousPeriodStart).toBeNull();
++  for (const [index, event] of events.entries()) {
++    expect(event.knownFrom).toBe(events[0]?.effectiveAt);
++    expect(event.recordedAt).toBe(event.effectiveAt);
++    if (index === 0) continue;
++    expect(event.previousPeriodStart).toBe(events[index - 1]?.effectiveAt);
++    expect(event.previousStatus).toBe(events[index - 1]?.status);
++  }
++
+   expect(stored?.code.getValue()).toBe(member.code.getValue());
+   expect(stored?.email).toBe(member.email);
+   expect(stored?.phone).toBe(member.phone);
+diff --git a/tests/integration/membership-requests/onboarding.http.test.ts b/tests/integration/membership-requests/onboarding.http.test.ts
+index 59313a9..0f4ce3f 100644
+--- a/tests/integration/membership-requests/onboarding.http.test.ts
++++ b/tests/integration/membership-requests/onboarding.http.test.ts
+@@ -61,8 +61,7 @@ it("creates the organization, first member and scoped admin only on authorized a
+   ].map(async (request) => (await request).data().count)) : [];
+   const beforeInvalid = await inventory();
+   for (const [input, error] of [
+-    [{ organizationTimeZone: "Africa/Dakar" }, "INVALID_FOUNDER_ADMISSION"],
+-    [{ founderJoinedOn: "2024-02-29" }, "INVALID_FOUNDER_ADMISSION"],
++    [{ founderJoinedOn: "2023-02-29" }, "MEMBER_ADMISSION_DATE_INVALID"],
+     [{ founderJoinedOn: "2024-02-29", organizationTimeZone: "Invalid/Zone" }, "INVALID_FOUNDER_ADMISSION"],
+     [{ founderJoinedOn: "2011-12-30", organizationTimeZone: "Pacific/Apia" }, "MEMBER_ADMISSION_DATE_INVALID"],
+     [{ founderJoinedOn: "2023-02-29", organizationTimeZone: "Africa/Dakar" }, "MEMBER_ADMISSION_DATE_INVALID"],
+@@ -124,11 +123,75 @@ it("creates the organization, first member and scoped admin only on authorized a
+   const linked = await app.inject({ url: org + "/memberships?memberId=" + memberId, headers: applicant.headers });
+   expect(linked.json()).toMatchObject({ total: 1, items: [{ identityId: applicant.id }] });
+ 
++  for (const [fields, index] of [[{}, 1], [{ organizationTimeZone: "Africa/Dakar" }, 2]] as const) {
++    const newRequest = await submit(applicant.headers, { ...payload, organizationName: "Dossier facultatif " + index });
++    expect(newRequest.statusCode).toBe(201);
++    const pending = newRequest.json<{ id: string }>();
++    const approval = await app.inject({ method: "PATCH", url: base + "/" + pending.id + "/approve", headers: reviewer.headers, payload: fields });
++    expect(approval.statusCode, approval.body).toBe(200);
++    const newOrg = "/api/v1/organizations/" + approval.json<{ organizationId: string }>().organizationId;
++    const initial = await app.inject({ url: newOrg + "/members/me", headers: applicant.headers });
++    expect(initial.json()).toMatchObject({ joinedOn: null, canCompleteAdmission: true });
++    const finish = () => app.inject({ method: "PATCH", url: newOrg + "/members/me/admission",
++      headers: applicant.headers, payload: { joinedOn: "2024-02-29" } });
++    if (index === 1) {
++      expect((await finish()).json()).toMatchObject({ error: "ORGANIZATION_CALENDAR_UNAVAILABLE" });
++      expect((await app.inject({ method: "PUT", url: newOrg + "/settings", headers: applicant.headers,
++        payload: { version: 0, timeZone: "Africa/Dakar" } })).statusCode).toBe(200);
++    }
++    expect((await finish()).json()).toMatchObject({ joinedOn: "2024-02-29" });
++    expect((await finish()).statusCode).toBe(409);
++  }
++
++  for (const { date, zone, index } of [
++    { date: "2024-02-29", zone: "Africa/Dakar", index: 1 },
++    { date: "2011-12-30", zone: "Pacific/Apia", index: 2 },
++  ]) {
++    const newRequest = await submit(applicant.headers, { ...payload, organizationName: "Déclaration en attente " + index });
++    const requestId = newRequest.json<{ id: string }>().id;
++    const approval = await app.inject({ method: "PATCH", url: base + "/" + requestId + "/approve",
++      headers: reviewer.headers, payload: { founderJoinedOn: date } });
++    expect(approval.statusCode, approval.body).toBe(200);
++    const orgId = approval.json<{ organizationId: string }>().organizationId;
++    const orgPath = "/api/v1/organizations/" + orgId;
++    const personalPath = orgPath + "/members/me";
++    expect((await app.inject({ url: personalPath, headers: applicant.headers })).json()).toMatchObject({
++      joinedOn: null, admissionDeclaration: { state: "PENDING", declaredOn: date, version: 1 },
++    });
++    expect((await app.inject({ method: "PUT", url: orgPath + "/settings", headers: applicant.headers,
++      payload: { version: 0, timeZone: zone } })).statusCode).toBe(200);
++    const complete = (version: number, joinedOn?: string) => app.inject({ method: "PATCH", url: personalPath + "/admission",
++      headers: applicant.headers, payload: { version, ...(joinedOn && { joinedOn }) } });
++    expect((await complete(9)).statusCode).toBe(409);
++    const validated = await complete(1);
++    expect(validated.statusCode, validated.body).toBe(200);
++    if (index === 1) {
++      expect(validated.json()).toMatchObject({ joinedOn: date, admissionDeclaration: { state: "VALIDATED" } });
++      expect((await complete(2)).statusCode).toBe(409);
++    } else {
++      expect(validated.json()).toMatchObject({ joinedOn: null, admissionDeclaration: {
++        state: "CORRECTION_REQUIRED", correctionReason: "MEMBER_ADMISSION_DATE_INVALID", declaredOn: date, version: 2,
++      } });
++      expect((await complete(2, "2011-12-29")).json()).toMatchObject({
++        joinedOn: "2011-12-29", admissionDeclaration: { state: "VALIDATED", version: 3 },
++      });
++    }
++    if (firestore) {
++      const { id } = (await app.inject({ url: personalPath, headers: applicant.headers })).json<{ id: string }>();
++      const record = await firestore.collection(ORGANIZATION_COLLECTION_NAME).doc(orgId).collection("members").doc(id).get();
++      expect(record.get("admissionDeclaration")).toMatchObject({
++        source: "FOUNDER_APPROVAL",
++        entries: index === 1 ? [{ joinedOn: date, recordedBy: reviewer.id }]
++          : [{ joinedOn: date, recordedBy: reviewer.id }, { joinedOn: "2011-12-29", recordedBy: applicant.id }],
++      });
++    }
++  }
++
+   const refused = (await submit(applicant.headers, { ...payload, organizationName: "Deuxième organisation de recette" })).json<{ id: string }>();
+   const rejection = await app.inject({ method: "PATCH", url: base + "/" + refused.id + "/reject",
+     headers: reviewer.headers, payload: { reason: "Dossier incomplet" } });
+   expect(rejection.json()).toMatchObject({ status: "REJECTED", organizationId: null, rejectionReason: "Dossier incomplet" });
+-  expect((await fixture.grants.find(applicant.id)).memberships).toHaveLength(1);
++  expect((await fixture.grants.find(applicant.id)).memberships).toHaveLength(5);
+ }, 45_000);
+ 
+ it("accepts public submissions once and binds them only to the matching signed-in account with the code", async () => {
+diff --git a/tests/integration/organization-settings/settings-types.http.test.ts b/tests/integration/organization-settings/settings-types.http.test.ts
+index 66c638c..dc401a7 100644
+--- a/tests/integration/organization-settings/settings-types.http.test.ts
++++ b/tests/integration/organization-settings/settings-types.http.test.ts
+@@ -186,6 +186,11 @@ it("normalizes and reserves active names, preserves codes, and paginates each or
+   expect((await call("GET", b.catalogue + "/" + first.id, b.admin.headers)).statusCode).toBe(404);
+   expect((await call("GET", a.catalogue + "?limit=1&page=2", a.admin.headers)).json<TestBody>()).toMatchObject({ total: 2, items: [{ id: second.id }] });
+   expect((await call("GET", a.catalogue + "?search=entraide", a.admin.headers)).json<TestBody>()).toMatchObject({ total: 1, items: [{ id: first.id }] });
++  expect((await call("GET", a.catalogue + "?limit=1&sort=code&order=desc", a.admin.headers)).json<TestBody>())
++    .toMatchObject({ total: 2, items: [{ id: second.id }] });
++  expect((await call("GET", a.catalogue + "?limit=1&page=2&sort=code&order=desc", a.admin.headers)).json<TestBody>())
++    .toMatchObject({ total: 2, items: [{ id: first.id }] });
++  expect((await call("GET", a.catalogue + "?sort=email", a.admin.headers)).statusCode).toBe(400);
+   const rename = (name: string, version: number) => call("PATCH", a.catalogue + "/" + first.id, a.admin.headers, { name, version });
+   expect((await rename("Fonds ecole", 1)).statusCode).toBe(409);
+   expect((await rename("Fondation", 1)).json<TestBody>()).toMatchObject({ name: "Fondation", code: first.code, version: 2 });
+diff --git a/tests/unit/auth/member-username.test.ts b/tests/unit/auth/member-username.test.ts
+new file mode 100644
+index 0000000..906e954
+--- /dev/null
++++ b/tests/unit/auth/member-username.test.ts
+@@ -0,0 +1,12 @@
++import { expect, it } from "vitest";
++import { memberUsernameCandidates } from "../../../src/modules/members/domain/member-username-reservation.js";
++
++it("normalizes compound names and lengths and offers a bounded numeric suffix range", () => {
++  expect(memberUsernameCandidates("Élise-Marie", "N’Diaye")[0]).toBe("elisemariendiaye01");
++  expect(memberUsernameCandidates("ELISE Marie", "N Diaye")[0]).toBe("elisemariendiaye01");
++  expect(memberUsernameCandidates("山", "田")[0]).toBe("membre01");
++  const long = memberUsernameCandidates("É".repeat(100), "D".repeat(100));
++  expect(new Set(long).size).toBe(100);
++  expect(long.every((username) => username.length === 50)).toBe(true);
++  expect(long.at(-1)?.endsWith("100")).toBe(true);
++});
+diff --git a/tests/unit/member-categories/catalogue-sort.test.ts b/tests/unit/member-categories/catalogue-sort.test.ts
+new file mode 100644
+index 0000000..c41d78d
+--- /dev/null
++++ b/tests/unit/member-categories/catalogue-sort.test.ts
+@@ -0,0 +1,18 @@
++import { expect, it } from "vitest";
++import { catalogueOrder } from "../../../src/shared/application/catalogue-sort.js";
++
++it("orders numbers, UTC instants and text with stable ties and nulls last", () => {
++  const rows = [
++    { id: "c", value: 9, date: "2026-01-01T00:00:00Z", name: "Émile 2" },
++    { id: "b", value: 20, date: "2025-01-01T00:00:00Z", name: "Emile 12" },
++    { id: "a", value: 9, date: "2024-01-01T00:00:00Z", name: "émile 2" },
++    { id: "d", value: null, date: null, name: null },
++  ];
++  type Row = (typeof rows)[number];
++  const by = (key: "value" | "date" | "name", order: "asc" | "desc", read: (row: Row) => number | string | null) =>
++    [...rows].sort(catalogueOrder(key, order, (row) => row.id, read)).map(({ id }) => id);
++  expect(by("value", "asc", (row) => row.value)).toEqual(["a", "c", "b", "d"]);
++  expect(by("value", "desc", (row) => row.value)).toEqual(["b", "a", "c", "d"]);
++  expect(by("date", "desc", (row) => row.date === null ? null : Date.parse(row.date))).toEqual(["c", "b", "a", "d"]);
++  expect(by("name", "asc", (row) => row.name)).toEqual(["a", "c", "b", "d"]);
++});

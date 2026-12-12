@@ -1,0 +1,51 @@
+
+memory-before
+ FAIL  tests/modules/organizations/organization.http.test.ts > Organizations HTTP API > should return 400 when changing to an invalid status
+ FAIL  tests/modules/organizations/organization.http.test.ts > Organizations HTTP API > should return 400 when changing status with an invalid id
+ FAIL  tests/modules/organizations/organization.http.test.ts > Organizations HTTP API > should return 404 when changing status of a non-existing organization
+ FAIL  tests/modules/organizations/organization.http.test.ts > Organizations HTTP API > should return 409 for an invalid organization status transition
+ FAIL  tests/modules/organizations/organization.http.test.ts > Organizations HTTP API > should delete an organization
+ FAIL  tests/modules/organizations/organization.http.test.ts > Organizations HTTP API > should return 400 when deleting an organization with an invalid id
+ Test Files  6 failed | 54 passed | 2 skipped (62)
+      Tests  24 failed | 281 passed | 23 skipped (328)
+
+memory-baseline-final
+ Test Files  54 passed | 2 skipped (56)
+      Tests  281 passed | 23 skipped (304)
+
+memory-final
+ Test Files  54 passed | 2 skipped (56)
+      Tests  281 passed | 23 skipped (304)
+
+emulators-before
+ FAIL  tests/integration/authorization/role-assignment.http.test.ts > resolves local assigned permissions live and prevents orphan or unauthorized assignments
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+ Test Files  2 failed | 60 passed (62)
+      Tests  2 failed | 340 passed (342)
+
+emulators-after
+ FAIL  tests/integration/contribution-configurations/configurations.http.test.ts > unions commission members across pages and reports missing prices [TGT03 SC12]
+ FAIL  tests/integration/contribution-configurations/configurations.http.test.ts > keeps publication valid and exposes sample coverage when a missing tariff is outside the sample [INT-PRI-01]
+ FAIL  tests/integration/contribution-configurations/configurations.http.test.ts > measures the sparse scan across 100 commissions and an empty page with continuation [INT-TGT-02]
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+ FAIL  tests/integration/membership-requests/access-email.emulator.test.ts > approves a new public applicant, retries the invitation and activates the account through the emulator email link
+ Test Files  3 failed | 59 passed (62)
+      Tests  5 failed | 337 passed (342)
+Contrôles sources et tests TypeScript, build, ESLint ciblé et diff du patch : code 0.
+Contrôles JSON et syntaxe des deux scripts : code 0.
+
+emulators-final
+{"level":50,"time":1796990838238,"pid":91489,"hostname":"mac.home","reqId":"req-2n","err":{"type":"Error","message":"Synthetic transaction failure","stack":"Error: Synthetic transaction failure\n    at Object.write (/private/tmp/ikbs-b1a1.vvJnpR/candidate/tests/integration/contribution-configurations/configurations.http.test.ts:43:46)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at ContributionConfigurations.create (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/contribution-configurations/application/configurations.ts:98:5)\n    at Transaction.runTransactionOnce (/Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:505:28)\n    at /Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:477:28\n    at Object.mutate (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/authorization/presentation/business-access.ts:205:26)\n    at retryClosedEmulatorTransaction (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/shared/infrastructure/firebase-transaction.ts:50:14)\n    at Object.<anonymous> (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/contribution-configurations/presentation/configuration.routes.ts:39:33)"},"msg":"Synthetic transaction failure"}
+{"level":50,"time":1796990851895,"pid":91489,"hostname":"mac.home","reqId":"req-4c","err":{"type":"Error","message":"Synthetic transaction failure","stack":"Error: Synthetic transaction failure\n    at Object.write (/private/tmp/ikbs-b1a1.vvJnpR/candidate/tests/integration/contribution-configurations/configurations.http.test.ts:43:46)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at ContributionPublications.publish (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/contribution-configurations/application/publications.ts:197:5)\n    at Transaction.runTransactionOnce (/Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:505:28)\n    at /Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:477:28\n    at Object.mutate (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/authorization/presentation/business-access.ts:205:26)\n    at retryClosedEmulatorTransaction (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/shared/infrastructure/firebase-transaction.ts:50:14)\n    at Object.<anonymous> (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/contribution-configurations/presentation/publication.routes.ts:37:23)"},"msg":"Synthetic transaction failure"}
+ ✓ tests/integration/contribution-configurations/configurations.http.test.ts (40 tests) 60937ms
+{"level":50,"time":1796990944100,"pid":94273,"hostname":"mac.home","reqId":"req-3k","err":{"type":"Error","message":"Synthetic write aborted","stack":"Error: Synthetic write aborted\n    at Object.write (/private/tmp/ikbs-b1a1.vvJnpR/candidate/tests/integration/member-categories/categories.http.test.ts:29:13)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at MemberCategories.create (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/member-categories/application/categories.ts:61:5)\n    at Transaction.runTransactionOnce (/Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:505:28)\n    at /Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:477:28\n    at Object.mutate (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/authorization/presentation/business-access.ts:205:26)\n    at retryClosedEmulatorTransaction (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/shared/infrastructure/firebase-transaction.ts:50:14)\n    at Object.<anonymous> (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/member-categories/presentation/category.routes.ts:37:33)"},"msg":"Synthetic write aborted"}
+{"level":50,"time":1796990944351,"pid":94273,"hostname":"mac.home","reqId":"req-3r","err":{"type":"Error","message":"Synthetic write aborted","stack":"Error: Synthetic write aborted\n    at Object.write (/private/tmp/ikbs-b1a1.vvJnpR/candidate/tests/integration/member-categories/categories.http.test.ts:29:13)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at /private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/member-categories/application/categories.ts:190:7\n    at Transaction.runTransactionOnce (/Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:505:28)\n    at /Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:477:28\n    at Object.mutate (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/authorization/presentation/business-access.ts:205:26)\n    at retryClosedEmulatorTransaction (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/shared/infrastructure/firebase-transaction.ts:50:14)"},"msg":"Synthetic write aborted"}
+{"level":50,"time":1796990944392,"pid":94273,"hostname":"mac.home","reqId":"req-3s","err":{"type":"Error","message":"Synthetic write aborted","stack":"Error: Synthetic write aborted\n    at Object.write (/private/tmp/ikbs-b1a1.vvJnpR/candidate/tests/integration/member-categories/categories.http.test.ts:29:13)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at /private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/member-categories/application/categories.ts:190:7\n    at /private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/member-categories/application/categories.ts:152:26\n    at ChangeMemberStatusUseCase.execute (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/members/application/use-cases/change-member-status.ts:21:5)\n    at Transaction.runTransactionOnce (/Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:505:28)\n    at /Users/senrm/Documents/mesprojets/backend/API_IKBS/node_modules/@google-cloud/firestore/build/src/transaction.js:477:28\n    at Object.mutate (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/authorization/presentation/business-access.ts:205:26)\n    at retryClosedEmulatorTransaction (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/shared/infrastructure/firebase-transaction.ts:50:14)\n    at Object.<anonymous> (/private/tmp/ikbs-b1a1.vvJnpR/candidate/src/modules/members/presentation/member.routes.ts:113:20)"},"msg":"Synthetic write aborted"}
+ ✓ tests/integration/member-categories/categories.http.test.ts (3 tests) 22365ms
+ ✓ tests/integration/members/directory.http.test.ts (3 tests) 16339ms
+ ✓ tests/integration/membership-requests/access-email.emulator.test.ts (1 test) 718ms
+ ✓ tests/integration/commissions/function-reference.http.test.ts (2 tests) 4634ms
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+ Test Files  1 failed | 61 passed (62)
+      Tests  1 failed | 341 passed (342)
+Arrêt confirmé : aucun listener TCP sur 18082, 19098, 19152 et 19153.

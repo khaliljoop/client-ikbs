@@ -1,0 +1,777 @@
+diff --git a/src/app/app.ts b/src/app/app.ts
+index 6a65d77..f1dcfe2 100644
+--- a/src/app/app.ts
++++ b/src/app/app.ts
+@@ -1,3 +1,4 @@
++import { organizationDecision } from "../modules/authorization/presentation/business-access.js";
+ import { roleAssignmentRoutes } from "../modules/authorization/presentation/role-assignment.routes.js";
+ import { organizationRoleRoutes } from "../modules/authorization/presentation/organization-role.routes.js";
+ import { FirebaseOrganizationRoleRepository, MemoryOrganizationRoleRepository } from "../modules/authorization/infrastructure/organization-role-repositories.js";
+@@ -161,6 +162,25 @@ export function buildApp(options: { auth?: AuthService; authorization?: (organiz
+           .deleteOrganizationController,
+       );
+       memberRoutes(instance, memberRepository, memberCodeGenerator, options.organizationCalendar ?? settings, clock, categories, retryCategory);
++      instance.get<{ Params: { id: string } }>("/organizations/:id/members/me/commissions", async (request) => {
++        const { linkedMemberId } = organizationDecision(request);
++        if (!linkedMemberId) return { items: [] };
++        const organizationId = request.params.id;
++        const own = [];
++        for (const commission of await commissionRepository.list(organizationId, "ACTIVE")) {
++          const { name, id: commissionId } = commission.toRecord();
++          const scope = { organizationId, commissionId };
++          const participationId = await participationRepository.openId(scope, linkedMemberId);
++          if (!participationId) continue;
++          const participation = await participationRepository.find(scope, participationId);
++          const record = participation?.toRecord();
++          if (!record || record.memberId !== linkedMemberId || record.endedAt !== null) continue;
++          const functions = (await mandates.list(scope, participationId)).filter(item => item.isEffective)
++            .map(({ id, name: functionName }) => ({ id, name: functionName }));
++          own.push({ id: commissionId, name, functions });
++        }
++        return { items: own };
++      });
+       memberCategoryRoutes(instance, categories, retryCategory);
+       settingsRoutes(instance, settings, retryCategory);
+       const configurations = new ContributionConfigurations(classifications, types, settings, clock);
+diff --git a/src/modules/authorization/application/authorization.ts b/src/modules/authorization/application/authorization.ts
+index d99f067..f521f0c 100644
+--- a/src/modules/authorization/application/authorization.ts
++++ b/src/modules/authorization/application/authorization.ts
+@@ -28,6 +28,9 @@ export interface Decision {
+   activeOrganizationOnly?: true;
+   localPermissions?: readonly LocalPermission[];
+   canReadMemberPersonalDetails?: true;
++  canReadMemberDirectory?: true;
++  linkedMemberId?: string;
++  manageOrganizationSettings?: true;
+   canReadMemberArchives?: true;
+ }
+ 
+@@ -73,7 +76,12 @@ export class AuthorizationService {
+     if (!permissions.includes("organization.read") || !permissions.includes(policy.permission) ||
+         (policy.additionalPermission && !permissions.includes(policy.additionalPermission)) ||
+         policy.requiredPermissions?.some((required) => !permissions.includes(required))) throw this.forbidden();
++    const directoryPermissions: LocalPermission[] = ["members.read", "members.write", "members.lifecycle",
++      "members.categories.assign", "commissions.members.manage", "roles.assign"];
+     return { activeOrganizationOnly: true, localPermissions: localPermissions(membership),
++      ...(permissions.includes("organization.settings.manage") && { manageOrganizationSettings: true }),
++      ...(membership.memberId && { linkedMemberId: membership.memberId }),
++      ...(directoryPermissions.some((permission) => permissions.includes(permission)) && { canReadMemberDirectory: true }),
+       ...(permissions.includes("members.write") && { canReadMemberPersonalDetails: true }),
+       ...(permissions.includes("members.lifecycle") && { canReadMemberArchives: true }),
+     };
+diff --git a/src/modules/authorization/domain/policy.ts b/src/modules/authorization/domain/policy.ts
+index a486764..9a3ed98 100644
+--- a/src/modules/authorization/domain/policy.ts
++++ b/src/modules/authorization/domain/policy.ts
+@@ -15,7 +15,7 @@ const categoryPermissions = [
+ export const organizationRolePermissions = [
+   ...categoryPermissions,
+   ...settingsPermissions,
+-  "organization.read", "organization.profile.update", "members.write", "members.lifecycle",
++  "organization.read", "organization.profile.update", "members.read", "members.write", "members.lifecycle",
+   "commissions.read", "commissions.manage", "commissions.members.manage", "commissions.functions.manage",
+ ] as const;
+ export const localPermissionCatalog = [...organizationRolePermissions, "roles.manage", "roles.assign"] as const;
+diff --git a/src/modules/authorization/presentation/business-access.ts b/src/modules/authorization/presentation/business-access.ts
+index b36b383..d736daf 100644
+--- a/src/modules/authorization/presentation/business-access.ts
++++ b/src/modules/authorization/presentation/business-access.ts
+@@ -127,6 +127,10 @@ const routes: Record<string, Policy | "public"> = {
+   "PATCH /organizations/:id/members/:memberId": { scope: "organization", permission: "members.write" },
+   "PATCH /organizations/:id/members/:memberId/status": { scope: "organization", permission: "members.lifecycle" },
+   "GET /organizations/:id/members": { scope: "organization", permission: "organization.read" },
++  "GET /organizations/:id/members/me/commissions": { scope: "organization", permission: "organization.read" },
++  "GET /organizations/:id/members/me": { scope: "organization", permission: "organization.read" },
++  "GET /organizations/:id/members/:memberId/status-history": { scope: "organization", permission: "organization.read" },
++  "PATCH /organizations/:id/members/me/admission": { scope: "organization", permission: "organization.settings.manage" },
+   "GET /organizations/:id/members/:memberId": { scope: "organization", permission: "organization.read" },
+   "PATCH /organizations/:id": { scope: "organization", permission: "organization.profile.update", allowPlatformRegistry: true },
+   "PATCH /organizations/:id/status": { scope: "global", permission: "organizations.global.manage" },
+diff --git a/src/modules/members/application/use-cases/change-member-status.ts b/src/modules/members/application/use-cases/change-member-status.ts
+index 03bd150..880d4f2 100644
+--- a/src/modules/members/application/use-cases/change-member-status.ts
++++ b/src/modules/members/application/use-cases/change-member-status.ts
+@@ -1,3 +1,4 @@
++import { recordStatusChange } from "../../domain/status-history.js";
+ import { ConflictError } from "../../../../shared/errors/conflict-error.js";
+ import type { MemberStatus } from "../../domain/entities/member.js";
+ import type { MemberRepository } from "../../domain/repositories/member.repository.js";
+@@ -9,6 +10,7 @@ export class ChangeMemberStatusUseCase {
+   async execute(id: string, expectedStatus: MemberStatus, status: MemberStatus,
+     prepareArchive?: (instant: Date) => Promise<(() => Promise<void>) | undefined>,
+     now = () => new Date(),
++    history?: { actor: string; reason: string | null; expectedVersion?: number },
+   ) {
+     const member = await new GetMemberUseCase(this.repository).execute(id, true);
+     if (member.status !== expectedStatus) {
+@@ -16,8 +18,13 @@ export class ChangeMemberStatusUseCase {
+     }
+     const instant = now();
+     const updated = member.withStatus(status, instant);
++    const last = history ? (await this.repository.statusHistory(member.id, 1))[0] : undefined;
++    if (history?.expectedVersion !== undefined && history.expectedVersion !== (last?.sequence ?? 0)) {
++      throw new ConflictError("Member status history changed", "MEMBER_HISTORY_CONFLICT");
++    }
++    const event = history ? recordStatusChange(member.status, status, last, instant, history.actor, history.reason) : undefined;
+     const completeArchive = status === "ARCHIVED" ? await prepareArchive?.(instant) : undefined;
+-    await this.repository.updateStatus(updated);
++    await this.repository.updateStatus(updated, event);
+     await completeArchive?.();
+     return updated;
+   }
+diff --git a/src/modules/members/application/use-cases/create-member.ts b/src/modules/members/application/use-cases/create-member.ts
+index e2d12b6..b49ec3b 100644
+--- a/src/modules/members/application/use-cases/create-member.ts
++++ b/src/modules/members/application/use-cases/create-member.ts
+@@ -1,3 +1,4 @@
++import { beginStatusHistory } from "../../domain/status-history.js";
+ import { civilDate, type Clock, type OrganizationCalendar } from "../../../member-categories/application/calendar.js";
+ import { ianaTimeZone } from "../../../organization-settings/domain/settings.js";
+ import { declareAdmission } from "../../domain/value-objects/member-admission.js";
+@@ -174,7 +175,7 @@ import {
+   
+       await this.codeGenerator.confirm?.(code);
+       await this.memberRepository.save(
+-        member,
++        member, beginStatusHistory(now, actor, "CREATION"),
+       );
+   
+       return member;
+diff --git a/src/modules/members/application/use-cases/list-members.ts b/src/modules/members/application/use-cases/list-members.ts
+index dc38b06..bfc8e56 100644
+--- a/src/modules/members/application/use-cases/list-members.ts
++++ b/src/modules/members/application/use-cases/list-members.ts
+@@ -1,18 +1,10 @@
+-import type {
+-    MemberStatus,
+-  } from "../../domain/entities/member.js";
+-  
+   import type {
++    MemberListOptions,
+     MemberListResult,
+     MemberRepository,
+   } from "../../domain/repositories/member.repository.js";
+   
+-  export interface ListMembersInput {
+-    page?: number;
+-    limit?: number;
+-    search?: string;
+-    status?: MemberStatus;
+-  }
++  export type ListMembersInput = Partial<MemberListOptions>;
+   
+   export class ListMembersUseCase {
+     constructor(
+@@ -30,16 +22,9 @@ import type {
+         input.limit ?? 10;
+   
+       return this.memberRepository.findAll({
++        ...input,
+         page,
+         limit,
+-  
+-        ...(input.search !== undefined && {
+-          search: input.search,
+-        }),
+-  
+-        ...(input.status !== undefined && {
+-          status: input.status,
+-        }),
+       });
+     }
+   }
+\ No newline at end of file
+diff --git a/src/modules/members/domain/entities/member.ts b/src/modules/members/domain/entities/member.ts
+index 65488a5..ae723b3 100644
+--- a/src/modules/members/domain/entities/member.ts
++++ b/src/modules/members/domain/entities/member.ts
+@@ -270,6 +270,13 @@ import {
+       this.changeStatus("SUSPENDED");
+     }
+   
++    public withInitialAdmission(admission: MemberAdmission, now: Date): Member {
++      if (this.admissionEvidence !== "MISSING" || this.status === "ARCHIVED") {
++        throw new DomainError("Admission cannot be completed", "MEMBER_ADMISSION_ALREADY_RECORDED");
++      }
++      return new Member({ ...this.props, admission, updatedAt: now });
++    }
++
+     public get admissionEvidence(): "DECLARED" | "MISSING" | "INVALID" {
+       if (this.props.invalidAdmission) return "INVALID";
+       return this.props.admission ? "DECLARED" : "MISSING";
+diff --git a/src/modules/members/domain/repositories/member-page.ts b/src/modules/members/domain/repositories/member-page.ts
+index b4f4dc1..023fc91 100644
+--- a/src/modules/members/domain/repositories/member-page.ts
++++ b/src/modules/members/domain/repositories/member-page.ts
+@@ -12,8 +12,13 @@ export function memberPage(
+     if (includeContactSearch) fields.push(member.email, member.username.getValue());
+     return fields.some((field) => field.toLowerCase().includes(search));
+   });
+-  matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() ||
+-    a.id.getValue().localeCompare(b.id.getValue()));
++  const field = options.sort;
++  const value = (member: Member) => field === "code" ? member.code.getValue() :
++    field === "status" ? member.status : member.firstName + " " + member.lastName;
++  const collator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
++  matches.sort((a, b) => (field
++    ? collator.compare(value(a), value(b)) * (options.order === "desc" ? -1 : 1)
++    : b.createdAt.getTime() - a.createdAt.getTime()) || a.id.getValue().localeCompare(b.id.getValue()));
+   const start = (options.page - 1) * options.limit;
+   return { items: matches.slice(start, start + options.limit), total: matches.length };
+ }
+diff --git a/src/modules/members/domain/repositories/member.repository.ts b/src/modules/members/domain/repositories/member.repository.ts
+index 1aa0d8a..6d93354 100644
+--- a/src/modules/members/domain/repositories/member.repository.ts
++++ b/src/modules/members/domain/repositories/member.repository.ts
+@@ -1,3 +1,5 @@
++import type { MemberAdmission } from "../value-objects/member-admission.js";
++import type { StatusEvent } from "../status-history.js";
+ import type {
+     Member,
+     MemberStatus,
+@@ -19,6 +21,8 @@ import type {
+     page: number;
+     limit: number;
+     search?: string;
++    sort?: "firstName" | "code" | "status";
++    order?: "asc" | "desc";
+     status?: MemberStatus;
+   }
+   
+@@ -54,9 +58,14 @@ import type {
+   
+     save(
+       member: Member,
++      initialStatus?: StatusEvent,
+     ): Promise<void>;
+   
+-    updateStatus(member: Member): Promise<void>;
++    updateStatus(member: Member, event?: StatusEvent): Promise<void>;
++
++    completeAdmission(member: Member, admission: MemberAdmission, now: Date): Promise<Member>;
++
++    statusHistory(id: MemberId, limit: number, before?: number): Promise<StatusEvent[]>;
+ 
+     update(
+       member: Member,
+diff --git a/src/modules/members/domain/status-history.ts b/src/modules/members/domain/status-history.ts
+new file mode 100644
+index 0000000..b1da574
+--- /dev/null
++++ b/src/modules/members/domain/status-history.ts
+@@ -0,0 +1,33 @@
++import { z } from "zod";
++import { memberStatuses, type MemberStatus } from "./entities/member.js";
++import { ConflictError } from "../../../shared/errors/conflict-error.js";
++
++export const statusEvent = z.strictObject({
++  sequence: z.int().positive(),
++  previousStatus: z.enum(memberStatuses).nullable(),
++  status: z.enum(memberStatuses),
++  effectiveAt: z.iso.datetime(),
++  recordedAt: z.iso.datetime(),
++  actor: z.string().min(1),
++  reason: z.string().nullable(),
++  source: z.enum(["CREATION", "FOUNDER_APPROVAL", "STATUS_CHANGE"]),
++  previousPeriodStart: z.iso.datetime().nullable(),
++  knownFrom: z.iso.datetime(),
++});
++export type StatusEvent = z.infer<typeof statusEvent>;
++
++export function beginStatusHistory(instant: Date, actor: string, source: "CREATION" | "FOUNDER_APPROVAL"): StatusEvent {
++  const at = instant.toISOString();
++  return { sequence: 1, previousStatus: null, status: "ACTIVE", effectiveAt: at, recordedAt: at,
++    actor, reason: null, source, previousPeriodStart: null, knownFrom: at };
++}
++
++export function recordStatusChange(previousStatus: MemberStatus, status: MemberStatus, last: StatusEvent | undefined,
++  instant: Date, actor: string, reason: string | null): StatusEvent {
++  const at = instant.toISOString();
++  if (last && (last.status !== previousStatus || last.effectiveAt > at)) {
++    throw new ConflictError("Member status history changed", "MEMBER_HISTORY_CONFLICT");
++  }
++  return { sequence: (last?.sequence ?? 0) + 1, previousStatus, status, effectiveAt: at, recordedAt: at, actor, reason,
++    source: "STATUS_CHANGE", previousPeriodStart: last?.effectiveAt ?? null, knownFrom: last?.knownFrom ?? at };
++}
+diff --git a/src/modules/members/infrastructure/repositories/firebase-member.repository.ts b/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+index 4fbbe15..9efa381 100644
+--- a/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
++++ b/src/modules/members/infrastructure/repositories/firebase-member.repository.ts
+@@ -1,3 +1,6 @@
++import type { MemberAdmission } from "../../domain/value-objects/member-admission.js";
++import { statusEvent, type StatusEvent } from "../../domain/status-history.js";
++import { assertFirebaseTransaction } from "../../../../shared/infrastructure/firebase-transaction.js";
+ import { FieldPath, FieldValue } from "firebase-admin/firestore";
+ import { getFirebaseFirestore } from "../../../../config/firebase.js";
+ import { readDocument, readDocuments, readQuery, writeDocument } from "../../../../shared/infrastructure/firebase-transaction.js";
+@@ -55,14 +58,35 @@ export class FirebaseMemberRepository implements MemberRepository {
+     return memberPage(documents.docs.map((document) => restoreMember(document.id, document.data())), options);
+   }
+ 
+-  save(member: Member) {
+-    return writeDocument(this.collection.doc(member.id.getValue()), serializeMember(member));
++  private history(id: MemberId) {
++    return this.collection.doc(id.getValue()).collection("status_history");
+   }
+ 
+-  updateStatus(member: Member) {
+-    return writeDocument(this.collection.doc(member.id.getValue()), {
++  async statusHistory(id: MemberId, limit: number, before?: number) {
++    const events = this.history(id).orderBy("sequence", "desc");
++    const page = (before === undefined ? events : events.startAfter(before)).limit(limit);
++    return (await readQuery(page)).docs.map((snapshot) => statusEvent.parse(snapshot.data()));
++  }
++
++  async save(member: Member, initialStatus?: StatusEvent) {
++    if (initialStatus) assertFirebaseTransaction();
++    await writeDocument(this.collection.doc(member.id.getValue()), serializeMember(member));
++    if (initialStatus) await writeDocument(this.history(member.id).doc(String(initialStatus.sequence)), initialStatus);
++  }
++
++  async updateStatus(member: Member, event?: StatusEvent) {
++    if (event) assertFirebaseTransaction();
++    await writeDocument(this.collection.doc(member.id.getValue()), {
+       status: member.status, updatedAt: member.updatedAt.toISOString(),
+     }, true);
++    if (event) await writeDocument(this.history(member.id).doc(String(event.sequence)), event);
++  }
++
++  async completeAdmission(member: Member, admission: MemberAdmission, now: Date) {
++    const updated = member.withInitialAdmission(admission, now);
++    assertFirebaseTransaction();
++    await writeDocument(this.collection.doc(member.id.getValue()), { admission, updatedAt: now.toISOString() }, true);
++    return updated;
+   }
+ 
+   update(member: Member) {
+diff --git a/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts b/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts
+index 8dd309e..bead673 100644
+--- a/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts
++++ b/src/modules/members/infrastructure/repositories/in-memory-member.repository.ts
+@@ -1,3 +1,5 @@
++import type { MemberAdmission } from "../../domain/value-objects/member-admission.js";
++import type { StatusEvent } from "../../domain/status-history.js";
+ import { memberPage } from "../../domain/repositories/member-page.js";
+ import type {
+     Member,
+@@ -26,6 +28,8 @@ import type {
+   {
+     constructor(private readonly includeContactSearch = true) {}
+ 
++    private readonly history = new Map<string, StatusEvent[]>();
++
+     private readonly members =
+       new Map<string, Member>();
+   
+@@ -110,7 +114,9 @@ import type {
+ 
+     save(
+       member: Member,
++      initialStatus?: StatusEvent,
+     ): Promise<void> {
++      if (initialStatus) this.history.set(member.id.getValue(), [initialStatus]);
+       this.members.set(
+         member.id.getValue(),
+         member,
+@@ -119,10 +125,26 @@ import type {
+       return Promise.resolve();
+     }
+   
+-    updateStatus(member: Member): Promise<void> {
++    updateStatus(member: Member, event?: StatusEvent): Promise<void> {
++      if (event) {
++        const id = member.id.getValue();
++        const events = this.history.get(id) ?? [];
++        this.history.set(id, [event, ...events]);
++      }
+       return this.update(member);
+     }
+ 
++    statusHistory(id: MemberId, limit: number, before?: number): Promise<StatusEvent[]> {
++      return Promise.resolve((this.history.get(id.getValue()) ?? [])
++        .filter((event) => before === undefined || event.sequence < before).slice(0, limit));
++    }
++
++  async completeAdmission(member: Member, admission: MemberAdmission, now: Date) {
++    const updated = member.withInitialAdmission(admission, now);
++    await this.update(updated);
++    return updated;
++  }
++
+     update(
+       member: Member,
+     ): Promise<void> {
+diff --git a/src/modules/members/presentation/member.routes.ts b/src/modules/members/presentation/member.routes.ts
+index 65b5ca1..38a59d8 100644
+--- a/src/modules/members/presentation/member.routes.ts
++++ b/src/modules/members/presentation/member.routes.ts
+@@ -1,3 +1,5 @@
++import { civilDate } from "../../member-categories/application/calendar.js";
++import { declareAdmission } from "../domain/value-objects/member-admission.js";
+ import type { Clock, OrganizationCalendar } from "../../member-categories/application/calendar.js";
+ import type { FastifyInstance } from "fastify";
+ import { z } from "zod";
+@@ -21,6 +23,8 @@ const listQuery = z.strictObject({
+   page: z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().max(100_000)).optional(),
+   limit: z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().max(100)).optional(),
+   search: z.string().trim().max(100).optional(),
++  sort: z.enum(["firstName", "code", "status"]).optional(),
++  order: z.enum(["asc", "desc"]).optional(),
+   status: z.enum(memberStatuses).optional(),
+ });
+ 
+@@ -102,35 +106,88 @@ export function memberRoutes(app: FastifyInstance, repositoryFor: (id: Organizat
+ 
+   app.patch("/organizations/:id/members/:memberId/status", { bodyLimit: 1024 }, async (request) => {
+     const { id, memberId } = parse(detailParams, request.params);
+-    const { expectedStatus, status } = parse(z.strictObject({
++    const { expectedStatus, status, expectedVersion, reason } = parse(z.strictObject({
+       expectedStatus: z.enum(memberStatuses),
++      expectedVersion: z.int().nonnegative().optional(),
++      reason: z.string().trim().min(1).max(300).optional(),
+       status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]),
+     }), request.body);
+     const mutation = () => authorizedMutation(request, (_decision, actor) =>
+       new ChangeMemberStatusUseCase(repositoryFor(OrganizationId.create(id))).execute(memberId, expectedStatus, status,
+         categories ? (instant) => categories.prepareArchive(id, memberId, actor, instant) : undefined,
+-        categories ? () => categories.clock.now() : undefined));
++        () => clock.now(), { actor, reason: reason ?? null, ...(expectedVersion !== undefined && { expectedVersion }) }));
+     const member = await (status === "ARCHIVED" ? runArchive(mutation) : mutation());
+     return toDirectoryEntry(member);
+   });
+ 
+   app.get("/organizations/:id/members", async (request) => {
+     const { id } = parse(listParams, request.params);
+-    const { page = 1, limit = 10, search, status } = parse(listQuery, request.query);
+-    if (status === "ARCHIVED" && !organizationDecision(request).canReadMemberArchives) {
++    const { page = 1, limit = 10, search, status, sort, order } = parse(listQuery, request.query);
++    if (!organizationDecision(request).canReadMemberDirectory || (status === "ARCHIVED" && !organizationDecision(request).canReadMemberArchives)) {
+       throw new AppError("Permission denied", "FORBIDDEN", 403);
+     }
+     const result = await new ListMembersUseCase(repositoryFor(OrganizationId.create(id))).execute({
+-      page, limit, ...(search && { search }), ...(status && { status }),
++      page, limit, ...(search && { search }), ...(status && { status }), ...(sort && { sort }), ...(order && { order }),
+     });
+     return { items: result.items.map(toDirectoryEntry), total: result.total, page, limit };
+   });
+ 
++  app.get("/organizations/:id/members/me", async (request) => {
++    const { id } = parse(listParams, request.params);
++    const { linkedMemberId, manageOrganizationSettings } = organizationDecision(request);
++    if (!linkedMemberId) throw new AppError("Member not found", "MEMBER_NOT_FOUND", 404);
++    const repo = repositoryFor(OrganizationId.create(id));
++    const member = await new GetMemberUseCase(repo).execute(linkedMemberId, false);
++    const canCompleteAdmission = manageOrganizationSettings && member.admissionEvidence === "MISSING" &&
++      (await repo.statusHistory(member.id, 1, 2))[0]?.source === "FOUNDER_APPROVAL";
++    return { ...toMemberDetail(member, true), canCompleteAdmission: canCompleteAdmission === true };
++  });
++
++  app.patch("/organizations/:id/members/me/admission", { bodyLimit: 1024 }, async (request) => {
++    const { id } = parse(listParams, request.params);
++    const { joinedOn } = parse(z.strictObject({ joinedOn: z.string() }), request.body);
++    return authorizedMutation(request, async (decision, actor) => {
++      if (!decision.linkedMemberId) throw new AppError("Permission denied", "FORBIDDEN", 403);
++      const repo = repositoryFor(OrganizationId.create(id));
++      const member = await new GetMemberUseCase(repo).execute(decision.linkedMemberId, false);
++      const first = (await repo.statusHistory(member.id, 1, 2))[0];
++      if (first?.source !== "FOUNDER_APPROVAL") throw new AppError("Permission denied", "FORBIDDEN", 403);
++      const timeZone = await calendar.resolveTimeZone(id);
++      if (!timeZone) throw new AppError("Organization calendar unavailable", "ORGANIZATION_CALENDAR_UNAVAILABLE", 409);
++      const now = clock.now();
++      const updated = await repo.completeAdmission(member, declareAdmission(joinedOn, civilDate(now, timeZone), timeZone, actor, now), now);
++      return toMemberDetail(updated, true);
++    });
++  });
++
++  app.get("/organizations/:id/members/:memberId/status-history", async (request, reply) => {
++    const { id, memberId } = parse(detailParams, request.params);
++    const numeric = z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().positive());
++    const { limit = 20, before } = parse(z.strictObject({ limit: numeric.pipe(z.int().max(100)).optional(), before: numeric.optional() }), request.query);
++    const decision = organizationDecision(request);
++    const administrative = decision.canReadMemberArchives === true;
++    if (!administrative && decision.linkedMemberId !== memberId) throw new AppError("Permission denied", "FORBIDDEN", 403);
++    const repo = repositoryFor(OrganizationId.create(id));
++    const member = await new GetMemberUseCase(repo).execute(memberId, administrative);
++
++    const last = (await repo.statusHistory(member.id, 1))[0];
++    const events = before === undefined ? await repo.statusHistory(member.id, limit + 1)
++      : await repo.statusHistory(member.id, limit + 1, before);
++    reply.header("Cache-Control", "private, no-store");
++    return { currentStatus: member.status, version: last?.sequence ?? 0, knownFrom: last?.knownFrom ?? null,
++      items: events.slice(0, limit).map(event => administrative ? event : {
++        sequence: event.sequence, status: event.status, previousStatus: event.previousStatus,
++        effectiveAt: event.effectiveAt, recordedAt: event.recordedAt,
++      }), nextBefore: events.length > limit ? events[limit - 1]?.sequence ?? null : null };
++  });
++
+   app.get("/organizations/:id/members/:memberId", async (request) => {
+     const { id, memberId } = parse(detailParams, request.params);
+     const decision = organizationDecision(request);
++    const own = decision.linkedMemberId === memberId;
++    if (!own && !decision.canReadMemberDirectory) throw new AppError("Permission denied", "FORBIDDEN", 403);
+     const member = await new GetMemberUseCase(repositoryFor(OrganizationId.create(id)))
+       .execute(memberId, decision.canReadMemberArchives === true);
+-    return toMemberDetail(member, decision.canReadMemberPersonalDetails === true);
++    return toMemberDetail(member, own || decision.canReadMemberPersonalDetails === true);
+   });
+ }
+diff --git a/src/modules/membership-requests/application/organization-enrollment.ts b/src/modules/membership-requests/application/organization-enrollment.ts
+index c6606cd..ec20ce2 100644
+--- a/src/modules/membership-requests/application/organization-enrollment.ts
++++ b/src/modules/membership-requests/application/organization-enrollment.ts
+@@ -1,3 +1,4 @@
++import { beginStatusHistory } from "../../members/domain/status-history.js";
+ import type { FounderAdmissionInput } from "./use-cases/approve-membership-request.js";
+ import { civilDate, type Clock } from "../../member-categories/application/calendar.js";
+ import { declareAdmission } from "../../members/domain/value-objects/member-admission.js";
+@@ -32,7 +33,12 @@ export class OrganizationEnrollment {
+ 
+   async provision(request: MembershipRequest, { founderJoinedOn, organizationTimeZone, actor }: FounderAdmissionInput) {
+     const now = this.clock.now();
+-    const admission = declareAdmission(founderJoinedOn, civilDate(now, organizationTimeZone), organizationTimeZone, actor, now);
++    if (founderJoinedOn !== undefined && !organizationTimeZone) {
++      throw new AppError("Founder date needs an organization time zone", "FOUNDER_ADMISSION_CALENDAR_REQUIRED", 400);
++    }
++    const admission = founderJoinedOn !== undefined && organizationTimeZone
++      ? declareAdmission(founderJoinedOn, civilDate(now, organizationTimeZone), organizationTimeZone, actor, now)
++      : undefined;
+     const newAccount = !request.applicantId;
+     if (newAccount && (!request.claimDigest || !this.access)) {
+       throw new AppError("Applicant account unavailable", "APPLICANT_ACCOUNT_UNAVAILABLE", 409);
+@@ -52,21 +58,21 @@ export class OrganizationEnrollment {
+       status: "ACTIVE", createdAt: now, updatedAt: now, name: request.organizationName,
+       description: request.organizationObjective });
+     const code = await this.memberCodes.generate();
+-    const member = Member.create({ id: memberId, code, createdAt: now, admission,
++    const member = Member.create({ id: memberId, code, createdAt: now, ...(admission && { admission }),
+       firstName: request.firstName, lastName: request.lastName, email: founder.email,
+       username: MemberUsername.create("membre-" + memberId.getValue()),
+       ...(request.phone && { phone: request.phone }), ...(request.address && { address: request.address }),
+     });
+ 
+     // The authorized HTTP mutation supplies the shared Firestore transaction.
+-    await this.settings.change(id.toString(), 0, { timeZone: organizationTimeZone }, actor, "ADMIN");
++    if (organizationTimeZone) await this.settings.change(id.toString(), 0, { timeZone: organizationTimeZone }, actor, "ADMIN");
+     if (register) {
+       await register();
+       request.claim(accountId);
+     }
+     await this.organizations.save(organization);
+     await this.memberCodes.confirm?.(code);
+-    await this.members(id).save(member);
++    await this.members(id).save(member, beginStatusHistory(now, actor, "FOUNDER_APPROVAL"));
+     await founder.save(id.toString(), memberId.getValue());
+     return id.toString();
+   }
+diff --git a/src/modules/membership-requests/application/use-cases/approve-membership-request.ts b/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
+index c9a31ce..627a6ee 100644
+--- a/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
++++ b/src/modules/membership-requests/application/use-cases/approve-membership-request.ts
+@@ -4,7 +4,7 @@ import type { MembershipRequest } from "../../domain/entities/membership-request
+ import type { MembershipRequestRepository } from "../../domain/repositories/membership-request.repository.js";
+ import { MembershipRequestId } from "../../domain/value-objects/membership-request-id.js";
+ 
+-export interface FounderAdmissionInput { founderJoinedOn: string; organizationTimeZone: string; actor: string }
++export interface FounderAdmissionInput { founderJoinedOn?: string; organizationTimeZone?: string; actor: string }
+ 
+ export class ApproveMembershipRequestUseCase {
+   constructor(
+diff --git a/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts b/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
+index 599e6a2..beb2367 100644
+--- a/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
++++ b/src/modules/membership-requests/presentation/controllers/approve-membership-request.controller.ts
+@@ -13,7 +13,7 @@ import { MembershipRequestPresenter } from "../presenters/membership-request.pre
+ 
+ type ReviewRequest = FastifyRequest<{ Params: { id: string } }>;
+ 
+-const approvalBody = z.strictObject({ founderJoinedOn: z.string(), organizationTimeZone: ianaTimeZone });
++const approvalBody = z.strictObject({ founderJoinedOn: z.string().optional(), organizationTimeZone: ianaTimeZone.optional() });
+ 
+ export class ApproveMembershipRequestController {
+   constructor(
+@@ -24,9 +24,9 @@ export class ApproveMembershipRequestController {
+ 
+   async handle(request: ReviewRequest, reply: FastifyReply): Promise<void> {
+     const approved = await authorizedMutation(request, (_decision, actor) => {
+-      const result = approvalBody.safeParse(request.body);
++      const result = approvalBody.safeParse(request.body === undefined ? {} : request.body);
+       if (!result.success) throw new AppError("Invalid founder admission", "INVALID_FOUNDER_ADMISSION", 400);
+-      return this.useCase.execute(request.params.id, { ...result.data, actor });
++      return this.useCase.execute(request.params.id, { actor, ...(result.data.founderJoinedOn !== undefined && { founderJoinedOn: result.data.founderJoinedOn }), ...(result.data.organizationTimeZone !== undefined && { organizationTimeZone: result.data.organizationTimeZone }) });
+     });
+     const result = await this.send(request, approved);
+     await reply.send(MembershipRequestPresenter.toHTTP(result));
+diff --git a/tests/integration/commissions/participation.http.test.ts b/tests/integration/commissions/participation.http.test.ts
+index 2bde49b..fd8cca2 100644
+--- a/tests/integration/commissions/participation.http.test.ts
++++ b/tests/integration/commissions/participation.http.test.ts
+@@ -95,7 +95,7 @@ it("scopes and versions historical participation, including critical races", asy
+     url: organization(home) + "/members/" + id + "/status", headers: lifecycle.headers, payload: { expectedStatus, status } });
+ 
+   const suspend = (id: string) => {
+-    const execute = () => new ChangeMemberStatusUseCase(members(OrganizationId.create(home))).execute(id, "ACTIVE", "SUSPENDED");
++    const execute = () => new ChangeMemberStatusUseCase(members(OrganizationId.create(home))).execute(id, "ACTIVE", "SUSPENDED", undefined, undefined, { actor: "synthetic", reason: null });
+     return firestore ? firebaseTransaction(firestore, execute) : execute();
+   };
+ 
+@@ -125,6 +125,15 @@ it("scopes and versions historical participation, including critical races", asy
+   const first = additions.find(({ statusCode }) => statusCode === 201)!.json<{ id: string; startedAt: string }>();
+   expect(new Date(first.startedAt).toISOString()).toBe(first.startedAt);
+   expect((await post({ memberId: alice }, path(two.id))).statusCode).toBe(201);
++  const self = await fixture.account({ ...none, memberships: [{
++    organizationId: home, role: "MEMBER", active: true, memberId: alice, permissions: ["organization.read"],
++  }] });
++  const own = (id: string) => app.inject({ url: "/api/v1/organizations/" + id + "/members/me/commissions", headers: self.headers });
++  const ownResult = await own(home);
++  expect(ownResult.statusCode).toBe(200);
++  expect(ownResult.json()).toMatchObject({ items: expect.arrayContaining([{ id: one.id, name: expect.any(String), functions: [] },
++    { id: two.id, name: expect.any(String), functions: [] }]) });
++  expect((await own(away)).statusCode).toBe(404);
+   const foreignParticipation = await post({ memberId: foreignMember }, path(foreign.id, away), other.headers);
+   expect(foreignParticipation.statusCode).toBe(201);
+   expect((await close(foreignParticipation.json<{ id: string }>().id)).statusCode).toBe(404);
+diff --git a/tests/integration/member-categories/categories.http.test.ts b/tests/integration/member-categories/categories.http.test.ts
+index d57a837..c3914b4 100644
+--- a/tests/integration/member-categories/categories.http.test.ts
++++ b/tests/integration/member-categories/categories.http.test.ts
+@@ -273,7 +273,7 @@ it.skipIf(!firestore)("serializes Firestore races without orphan heads, periods
+ 
+   const suspension = () => unit.run(() => new ChangeMemberStatusUseCase(
+     new FirebaseMemberRepository(OrganizationId.create(a.org)),
+-  ).execute(k, "ACTIVE", "SUSPENDED"));
++  ).execute(k, "ACTIVE", "SUSPENDED", undefined, () => new Date(time), { actor: "synthetic", reason: null }));
+   const [suspended, race] = await Promise.allSettled([suspension(), a.assign(k, two.id, 0)]);
+   expect(suspended.status).toBe("fulfilled");
+   if (race.status !== "fulfilled") throw race.reason;
+@@ -287,7 +287,7 @@ it.skipIf(!firestore)("serializes Firestore races without orphan heads, periods
+   const retained = await a.member("Suspendu");
+   expect((await a.assign(retained, two.id, 0)).statusCode).toBe(200);
+   await unit.run(() => new ChangeMemberStatusUseCase(new FirebaseMemberRepository(OrganizationId.create(a.org)))
+-    .execute(retained, "ACTIVE", "SUSPENDED"));
++    .execute(retained, "ACTIVE", "SUSPENDED", undefined, () => new Date(time), { actor: "synthetic", reason: null }));
+   zones.delete(a.org);
+   expect((await a.current(retained)).assignment?.categoryId).toBe(two.id);
+   expect((await a.status(retained, "SUSPENDED", "ACTIVE")).statusCode).toBe(200);
+diff --git a/tests/integration/members/directory.http.test.ts b/tests/integration/members/directory.http.test.ts
+index 0f27a89..de3ff40 100644
+--- a/tests/integration/members/directory.http.test.ts
++++ b/tests/integration/members/directory.http.test.ts
+@@ -1,3 +1,4 @@
++import { beginStatusHistory } from "../../../src/modules/members/domain/status-history.js";
+ import { ORGANIZATION_COLLECTION_NAME } from "../../../src/shared/utils/constante.js";
+ import { firebaseTransaction } from "../../../src/shared/infrastructure/firebase-transaction.js";
+ import { randomUUID } from "node:crypto";
+@@ -74,7 +75,7 @@ describe("organization member directory", () => {
+       repository(OrganizationId.create(other)).save(foreign),
+     ]);
+     const reader = await fixture.account({ ...none, memberships: [home, empty, unknown].map(organizationId =>
+-      ({ organizationId, active: true, role: "MEMBER", permissions: ["organization.read"] })) });
++      ({ organizationId, active: true, role: "MEMBER", permissions: ["organization.read", "members.read"] })) });
+     const denied = await fixture.account({ ...none, memberships: [
+       { organizationId: home, active: true, role: "MEMBER", permissions: [] },
+     ] });
+@@ -86,7 +87,19 @@ describe("organization member directory", () => {
+     expect((await get(directory(unknown))).statusCode).toBe(404);
+     expect((await get(directory(other))).statusCode).toBe(404);
+     expect((await get(directory(home) + "/" + foreign.id.getValue())).statusCode).toBe(404);
++    const personal = await fixture.account({ ...none, memberships: [{
++      organizationId: home, role: "MEMBER", active: true, permissions: ["organization.read"], memberId: first.id.getValue(),
++    }] });
++    const personalGet = (url: string) => app.inject({ url, headers: personal.headers });
++    expect((await personalGet(directory(home))).statusCode).toBe(403);
++    expect((await personalGet(directory(home) + "/" + second.id.getValue())).statusCode).toBe(403);
++    expect((await personalGet(directory(home) + "/me")).json()).toMatchObject({ id: first.id.getValue(), joinedOn: null });
++    expect((await personalGet(directory(home) + "/" + first.id.getValue() + "/status-history")).json())
++      .toMatchObject({ knownFrom: null, version: 0, items: [] });
+     const list = await get(directory(home) + "?limit=1");
++    expect((await get(directory(home) + "?limit=1&sort=firstName&order=desc")).json())
++      .toMatchObject({ items: [{ firstName: "Moussa" }], total: 2 });
++    expect((await get(directory(home) + "?sort=email")).statusCode).toBe(400);
+     expect(list.statusCode).toBe(200);
+     expect(list.headers["cache-control"]).toBe("no-store");
+     const dto = { id: memberId, code: "MBR-2026-000001", firstName: "Awa", lastName: "Démo", status: "ACTIVE" };
+@@ -128,7 +141,7 @@ it("creates and renames atomically under the dedicated write permission", async
+     { organizationId: home, active: true, role: "ORGANIZATION_ADMIN", permissions: [] },
+   ] });
+   const reader = await fixture.account({ ...none, memberships: [
+-    { organizationId: home, active: true, role: "MEMBER", permissions: ["organization.read", "organization.profile.update"] },
++    { organizationId: home, active: true, role: "MEMBER", permissions: ["organization.read", "organization.profile.update", "members.read"] },
+   ] });
+   const input = { joinedOn: "2024-02-29", firstName: "Awa", lastName: "Écriture", username: "synthetic.f012", email: "synthetic.f012@example.test" };
+   const post = (headers: Record<string,string> = admin.headers, payload: object = input, id = home) =>
+@@ -192,10 +205,11 @@ it("creates and renames atomically under the dedicated write permission", async
+     });
+     const repo = repository(OrganizationId.create(home));
+     await expect(firebaseTransaction(getTestFirestore(), async () => {
+-      await repo.save(candidate);
++      await repo.save(candidate, beginStatusHistory(new Date("2026-12-10T23:30:00Z"), admin.id, "CREATION"));
+       throw new Error("synthetic rollback");
+     })).rejects.toThrow("synthetic rollback");
+     expect(await repo.findById(candidate.id)).toBeNull();
++    expect(await repo.statusHistory(candidate.id, 1)).toEqual([]);
+   }
+   calendarZone = "Pacific/Kiritimati";
+   try {
+@@ -309,6 +323,14 @@ it("manages lifecycle atomically with an explicit archive grant", async () => {
+   expect((await patch("ARCHIVED", "ACTIVE")).statusCode).toBe(409);
+   const stored = await store.findById(member.id);
+   expect(stored?.status).toBe("ARCHIVED");
++  const historyUrl = detail + "/status-history";
++  const firstPage = await app.inject({ url: historyUrl + "?limit=1", headers: manager.headers });
++  expect(firstPage.statusCode, firstPage.body).toBe(200);
++  const history = firstPage.json<{ nextBefore: number }>();
++  expect(history).toMatchObject({ currentStatus: "ARCHIVED", items: [{ status: "ARCHIVED" }] });
++  const nextPage = await app.inject({ url: historyUrl + "?limit=1&before=" + history.nextBefore, headers: manager.headers });
++  expect(nextPage.json()).toMatchObject({ items: [{ status: "ACTIVE" }] });
++
+   expect(stored?.code.getValue()).toBe(member.code.getValue());
+   expect(stored?.email).toBe(member.email);
+   expect(stored?.phone).toBe(member.phone);
+diff --git a/tests/integration/membership-requests/onboarding.http.test.ts b/tests/integration/membership-requests/onboarding.http.test.ts
+index 59313a9..2dd2a51 100644
+--- a/tests/integration/membership-requests/onboarding.http.test.ts
++++ b/tests/integration/membership-requests/onboarding.http.test.ts
+@@ -61,8 +61,7 @@ it("creates the organization, first member and scoped admin only on authorized a
+   ].map(async (request) => (await request).data().count)) : [];
+   const beforeInvalid = await inventory();
+   for (const [input, error] of [
+-    [{ organizationTimeZone: "Africa/Dakar" }, "INVALID_FOUNDER_ADMISSION"],
+-    [{ founderJoinedOn: "2024-02-29" }, "INVALID_FOUNDER_ADMISSION"],
++    [{ founderJoinedOn: "2024-02-29" }, "FOUNDER_ADMISSION_CALENDAR_REQUIRED"],
+     [{ founderJoinedOn: "2024-02-29", organizationTimeZone: "Invalid/Zone" }, "INVALID_FOUNDER_ADMISSION"],
+     [{ founderJoinedOn: "2011-12-30", organizationTimeZone: "Pacific/Apia" }, "MEMBER_ADMISSION_DATE_INVALID"],
+     [{ founderJoinedOn: "2023-02-29", organizationTimeZone: "Africa/Dakar" }, "MEMBER_ADMISSION_DATE_INVALID"],
+@@ -124,11 +123,31 @@ it("creates the organization, first member and scoped admin only on authorized a
+   const linked = await app.inject({ url: org + "/memberships?memberId=" + memberId, headers: applicant.headers });
+   expect(linked.json()).toMatchObject({ total: 1, items: [{ identityId: applicant.id }] });
+ 
++  for (const [fields, index] of [[{}, 1], [{ organizationTimeZone: "Africa/Dakar" }, 2]] as const) {
++    const newRequest = await submit(applicant.headers, { ...payload, organizationName: "Dossier facultatif " + index });
++    expect(newRequest.statusCode).toBe(201);
++    const pending = newRequest.json<{ id: string }>();
++    const approval = await app.inject({ method: "PATCH", url: base + "/" + pending.id + "/approve", headers: reviewer.headers, payload: fields });
++    expect(approval.statusCode, approval.body).toBe(200);
++    const newOrg = "/api/v1/organizations/" + approval.json<{ organizationId: string }>().organizationId;
++    const initial = await app.inject({ url: newOrg + "/members/me", headers: applicant.headers });
++    expect(initial.json()).toMatchObject({ joinedOn: null, canCompleteAdmission: true });
++    const finish = () => app.inject({ method: "PATCH", url: newOrg + "/members/me/admission",
++      headers: applicant.headers, payload: { joinedOn: "2024-02-29" } });
++    if (index === 1) {
++      expect((await finish()).json()).toMatchObject({ error: "ORGANIZATION_CALENDAR_UNAVAILABLE" });
++      expect((await app.inject({ method: "PUT", url: newOrg + "/settings", headers: applicant.headers,
++        payload: { version: 0, timeZone: "Africa/Dakar" } })).statusCode).toBe(200);
++    }
++    expect((await finish()).json()).toMatchObject({ joinedOn: "2024-02-29" });
++    expect((await finish()).statusCode).toBe(409);
++  }
++
+   const refused = (await submit(applicant.headers, { ...payload, organizationName: "Deuxième organisation de recette" })).json<{ id: string }>();
+   const rejection = await app.inject({ method: "PATCH", url: base + "/" + refused.id + "/reject",
+     headers: reviewer.headers, payload: { reason: "Dossier incomplet" } });
+   expect(rejection.json()).toMatchObject({ status: "REJECTED", organizationId: null, rejectionReason: "Dossier incomplet" });
+-  expect((await fixture.grants.find(applicant.id)).memberships).toHaveLength(1);
++  expect((await fixture.grants.find(applicant.id)).memberships).toHaveLength(3);
+ }, 45_000);
+ 
+ it("accepts public submissions once and binds them only to the matching signed-in account with the code", async () => {

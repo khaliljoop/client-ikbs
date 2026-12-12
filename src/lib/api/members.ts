@@ -21,6 +21,7 @@ export interface MemberPersonalDetails {
 }
 
 export interface MemberDetail extends DirectoryMember {
+  joinedOn: string | null;
   personal?: MemberPersonalDetails;
 }
 
@@ -76,6 +77,7 @@ export interface MemberNames {
 }
 
 export interface CreateMemberInput extends MemberNames {
+  joinedOn: string;
   username: string;
   email: string;
   phone?: string;
@@ -97,6 +99,9 @@ export function memberMutationError(error: unknown) {
     if (error.code === "MEMBER_EMAIL_ALREADY_EXISTS") return "Cette adresse email est déjà utilisée dans l’organisation.";
     if (error.code === "MEMBER_USERNAME_ALREADY_EXISTS") return "Ce nom d’utilisateur est déjà utilisé dans l’organisation.";
     if (error.code === "MEMBER_CODE_ALREADY_EXISTS") return "Le code généré est déjà utilisé. Contactez l’administrateur.";
+    if (error.code === "MEMBER_ADMISSION_DATE_INVALID") return "La date réelle d’adhésion est invalide ou inexistante dans le fuseau de l’organisation.";
+    if (error.code === "MEMBER_ADMISSION_DATE_FUTURE") return "La date d’adhésion ne peut pas être future.";
+    if (error.code === "ORGANIZATION_CALENDAR_UNAVAILABLE") return "Le fuseau horaire doit être configuré dans les paramètres de l’organisation.";
     if (error.status === 400) return "Vérifiez les champs du formulaire.";
     if (error.status === 403) return "Votre compte ne peut pas enregistrer les fiches membres.";
   }

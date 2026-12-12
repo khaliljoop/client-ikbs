@@ -1,0 +1,912 @@
+diff --git a/src/components/ui/table/paging-sort.ts b/src/components/ui/table/paging-sort.ts
+new file mode 100644
+index 0000000..7dc77b8
+--- /dev/null
++++ b/src/components/ui/table/paging-sort.ts
+@@ -0,0 +1,6 @@
++import type { PageSort } from "@/types/paging-sort";
++export type { PageSort } from "@/types/paging-sort";
++
++export function nextPageSort(current: PageSort, key: string): Required<PageSort> {
++  return { sort: key, order: current.sort === key && current.order === "asc" ? "desc" : "asc" };
++}
+diff --git a/src/components/ui/table/types.ts b/src/components/ui/table/types.ts
+index cd4d282..57f67e7 100644
+--- a/src/components/ui/table/types.ts
++++ b/src/components/ui/table/types.ts
+@@ -46,7 +46,7 @@ export interface DataTableProps<T> {
+ 
+   search?: DataTableSearch<T>;
+ 
+-  pagingSort?: { key: keyof T; order: "asc" | "desc"; onChange: (key: keyof T) => void };
++  pagingSort?: { key: keyof T | undefined; order: "asc" | "desc"; onChange: (key: keyof T) => void };
+ 
+   pagination?: DataTablePagination;
+ 
+diff --git a/src/config/organization-menu.ts b/src/config/organization-menu.ts
+index a22cc12..a4fff9b 100644
+--- a/src/config/organization-menu.ts
++++ b/src/config/organization-menu.ts
+@@ -9,7 +9,7 @@ export function getOrganizationMenu(organizationCode: string) {
+     { key: "profile", label: "Mon profil", href: organisationRoutes.members(organizationCode) + "/me",
+       icon: Users, permissions: [organizationRead], section: "Membres" },
+     { key: "members", label: "Liste des membres", href: organisationRoutes.members(organizationCode),
+-      icon: Users, permissions: ["members.read", "members.write", "members.lifecycle", "members.categories.assign", "commissions.members.manage", rolesAssign], section: "Membres" },
++      icon: Users, permissions: ["members.read", "members.write", "members.lifecycle"], section: "Membres" },
+     { key: "member-categories", label: "Catégories des membres", href: organisationRoutes.memberCategories(organizationCode),
+       icon: Layers, permissions: [memberCategoriesRead], section: "Membres" },
+ 
+diff --git a/src/features/commissions/components/CommissionFunctionWorkspace.tsx b/src/features/commissions/components/CommissionFunctionWorkspace.tsx
+index 15c45a4..96a4de8 100644
+--- a/src/features/commissions/components/CommissionFunctionWorkspace.tsx
++++ b/src/features/commissions/components/CommissionFunctionWorkspace.tsx
+@@ -7,6 +7,7 @@ import { useSession } from "@/components/auth/SessionProvider";
+ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
+ import ConfirmModal from "@/components/ui/modal/ConfirmModal";
+ import Modal from "@/components/ui/modal/Modal";
++import { nextPageSort } from "@/components/ui/table/paging-sort";
+ import DataTable from "@/components/ui/table/DataTable";
+ import { useToast } from "@/components/ui/toast/ToastProvider";
+ import { organisationRoutes } from "@/config/routes";
+@@ -86,6 +87,7 @@ function FunctionCatalogue({ organizationId, registerHref, canManage }: {
+   function integrate(record: Definition, created: boolean) {
+     setSnapshot((previous) => {
+       if (!previous || previous.filters !== filters) return previous;
++      if (filters.sort) return undefined;
+       const { page } = previous;
+       const found = page.items.some((row) => row.id === record.id);
+       const needle = filters.search.toLocaleLowerCase("fr");
+@@ -187,16 +189,18 @@ function FunctionCatalogue({ organizationId, registerHref, canManage }: {
+     {(!error || data) && <DataTable<Definition> data={data?.items ?? []} rowKey={(row) => row.id}
+       loading={!data && !error} emptyMessage="Aucune fonction pour ces critères."
+       columns={[
+-        { key: "code", label: "Code" },
+-        { key: "name", label: "Nom" },
++        { key: "code", sortable: true, label: "Code" },
++        { key: "name", sortable: true, label: "Nom" },
+         { key: "description", label: "Description", render: (_, row) => <span className="block max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
+-        { key: "status", label: global ? "Statut" : "Utilisation", render: (_, row) => {
++        { key: "status", sortable: global, label: global ? "Statut" : "Utilisation", render: (_, row) => {
+           const enabled = global ? row.status === "ACTIVE" : row.enabled;
+           const Icon = enabled ? CircleCheck : CircleMinus;
+           return <span className="inline-flex items-center gap-2"><Icon size={16} aria-hidden="true" />
+             {global ? labels[row.status] : enabled ? "Activée" : "Non activée"}</span>;
+         } },
+       ]}
++      pagingSort={{ key: filters.sort as undefined | keyof Definition, order: filters.order ?? "desc",
++        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
+       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
+         onPageChange: (page) => setFilters((previous) => ({ ...previous, page: Math.min(100_000, Math.max(1, page)) })),
+         onLimitChange: (limit) => setFilters((previous) => ({ ...previous, limit, page: 1 })),
+diff --git a/src/features/commissions/components/CommissionWorkspace.tsx b/src/features/commissions/components/CommissionWorkspace.tsx
+index 7edea0b..153bf61 100644
+--- a/src/features/commissions/components/CommissionWorkspace.tsx
++++ b/src/features/commissions/components/CommissionWorkspace.tsx
+@@ -7,6 +7,7 @@ import { useSession } from "@/components/auth/SessionProvider";
+ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
+ import ConfirmModal from "@/components/ui/modal/ConfirmModal";
+ import Modal from "@/components/ui/modal/Modal";
++import { nextPageSort } from "@/components/ui/table/paging-sort";
+ import DataTable from "@/components/ui/table/DataTable";
+ import { useToast } from "@/components/ui/toast/ToastProvider";
+ import { ApiError } from "@/lib/api/client";
+@@ -132,6 +133,7 @@ function CommissionRegister({ organizationId, catalogueHref, canManage, canManag
+     setSnapshot((previous) => {
+       if (!previous) return previous;
+       const { value, filters: scope } = previous;
++      if (scope.sort) return undefined;
+       const matchesStatus = !scope.status || scope.status === saved.status;
+       const needle = scope.search.toLocaleLowerCase("fr");
+       const matchesSearch = !needle || [saved.code, saved.name, saved.description ?? ""]
+@@ -207,17 +209,19 @@ function CommissionRegister({ organizationId, catalogueHref, canManage, canManag
+     {(!error || data) && <DataTable<Commission> data={data?.items ?? []} loading={!data && !error}
+       rowKey={(record) => record.id} emptyMessage="Aucune commission pour ces critères."
+       columns={[
+-        { key: "code", label: "Code" },
+-        { key: "name", label: "Nom", render: (_, row) => <div className="grid justify-items-start gap-1">
++        { key: "code", sortable: true, label: "Code" },
++        { key: "name", sortable: true, label: "Nom", render: (_, row) => <div className="grid justify-items-start gap-1">
+           <span className="whitespace-normal">{row.name}</span>
+           <button type="button" className="text-sm font-medium text-ikbs-primary underline underline-offset-2"
+             aria-label={"Voir les participants de " + row.name}
+             onClick={() => setViewing({ id: row.id, tab: "participants" })}>Voir les participants</button>
+         </div> },
+         { key: "description", label: "Description", render: (_, row) => <span className="block max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
+-        { key: "status", label: "Statut", render: (_, row) => label[row.status] },
+-        { key: "createdAt", label: "Création (UTC)", render: (_, row) => date(row.createdAt) },
++        { key: "status", sortable: true, label: "Statut", render: (_, row) => label[row.status] },
++        { key: "createdAt", sortable: true, label: "Création (UTC)", render: (_, row) => date(row.createdAt) },
+       ]}
++      pagingSort={{ key: filters.sort as undefined | keyof Commission, order: filters.order ?? "desc",
++        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
+       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
+         onPageChange: (page) => setFilters((value) => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
+         onLimitChange: (limit) => setFilters((value) => ({ ...value, limit, page: 1 })),
+diff --git a/src/features/commissions/components/ParticipationMemberPicker.tsx b/src/features/commissions/components/ParticipationMemberPicker.tsx
+index 4094c13..74bd817 100644
+--- a/src/features/commissions/components/ParticipationMemberPicker.tsx
++++ b/src/features/commissions/components/ParticipationMemberPicker.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useState, type FormEvent } from "react";
+-import { listMembers, memberErrorMessage, type DirectoryMember } from "@/lib/api/members";
++import { listMemberOptions, memberErrorMessage, type DirectoryMember } from "@/lib/api/members";
+ 
+ const limit = 10;
+ const button = "rounded-lg border border-ikbs-border px-3 py-2 text-sm disabled:opacity-50";
+@@ -19,7 +19,7 @@ export default function ParticipationMemberPicker({ organizationId, busy, openMe
+ 
+   useEffect(() => {
+     const request = new AbortController();
+-    void listMembers(organizationId, query.page, limit, query.search, request.signal, "ACTIVE").then(
++    void listMemberOptions(organizationId, "participation", query.page, limit, query.search, request.signal, true).then(
+       (value) => { if (!request.signal.aborted) setResult({ query, attempt, value }); },
+       (failure) => { if (!request.signal.aborted) setResult({ query, attempt, value: memberErrorMessage(failure) }); },
+     );
+diff --git a/src/features/contribution-configurations/ConfigurationsWorkspace.tsx b/src/features/contribution-configurations/ConfigurationsWorkspace.tsx
+index 8ed0920..d7a5a3d 100644
+--- a/src/features/contribution-configurations/ConfigurationsWorkspace.tsx
++++ b/src/features/contribution-configurations/ConfigurationsWorkspace.tsx
+@@ -5,6 +5,7 @@ import Link from "next/link";
+ import { useSession } from "@/components/auth/SessionProvider";
+ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
+ import Button from "@/components/ui/Button";
++import { nextPageSort } from "@/components/ui/table/paging-sort";
+ import DataTable from "@/components/ui/table/DataTable";
+ import { organisationRoutes } from "@/config/routes";
+ import { listConfigurations } from "@/lib/api/contribution-configurations";
+@@ -73,17 +74,19 @@ function Catalogue({ access }: { access: ConfigurationAccess }) {
+       <DataTable<ConfigurationMetadata> data={page?.items ?? []} rowKey={row => row.id} loading={!current}
+         emptyMessage="Aucune configuration pour ces critères."
+         columns={[
+-          { key: "code", label: "Code" },
+-          { key: "name", label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words">{row.name}</span> },
++          { key: "code", sortable: true, label: "Code" },
++          { key: "name", sortable: true, label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words">{row.name}</span> },
+           { key: "contributionTypeId", label: "Référence du type", render: (_, row) =>
+             filterType?.id === row.contributionTypeId ? referenceLabel(filterType) : row.contributionTypeId },
+-          { key: "status", label: "Statut", render: (_, row) => statuses[row.status] },
+-          { key: "updatedAt", label: "Dernière modification", render: (_, row) => new Intl.DateTimeFormat("fr", {
++          { key: "status", sortable: true, label: "Statut", render: (_, row) => statuses[row.status] },
++          { key: "updatedAt", sortable: true, label: "Dernière modification", render: (_, row) => new Intl.DateTimeFormat("fr", {
+             dateStyle: "medium", timeStyle: "short",
+           }).format(new Date(row.updatedAt)) },
+           { key: "id", label: "Actions", render: (_, row) => <Link className="text-ikbs-primary underline" href={href + "/" + row.id}>
+             {canManage && row.status === "DRAFT" ? "Ouvrir le brouillon" : "Consulter"}</Link> },
+         ]}
++        pagingSort={{ key: query.sort as undefined | keyof ConfigurationMetadata, order: query.order ?? "asc",
++          onChange: (key) => setQuery((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
+         pagination={page && { enabled: true, page: page.page, limit: page.limit, total: page.total, totalPages: page.totalPages,
+           onPageChange: (page) => setQuery(value => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
+           onLimitChange: (limit) => setQuery(value => ({ ...value, page: 1, limit: Math.min(limit, 100) })),
+diff --git a/src/features/contribution-configurations/ReferencePicker.tsx b/src/features/contribution-configurations/ReferencePicker.tsx
+index 6b1bb0e..7d5d62b 100644
+--- a/src/features/contribution-configurations/ReferencePicker.tsx
++++ b/src/features/contribution-configurations/ReferencePicker.tsx
+@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
+ import Button from "@/components/ui/Button";
+ import { listContributionTypes } from "@/lib/api/contribution-types";
+ import { listCommissions } from "@/lib/api/commissions";
+-import { listMembers } from "@/lib/api/members";
++import { listMemberOptions } from "@/lib/api/members";
+ import { listMemberCategories } from "@/lib/api/member-categories";
+ import { fieldClass } from "./presentation";
+ import { ReadError, usePrivateRead } from "./PrivateRead";
+@@ -23,7 +23,7 @@ export default function ReferencePicker({ org, kind, activeOnly, onSelect, unava
+     if (kind === "type") return listContributionTypes(org, options, signal);
+     if (kind === "category") return listMemberCategories(org, options, signal);
+     if (kind === "commission") return listCommissions(org, options, signal);
+-    const { items, total } = await listMembers(org, query.page, options.limit, query.search, signal, activeOnly ? "ACTIVE" : undefined);
++    const { items, total } = await listMemberOptions(org, "configuration", query.page, options.limit, query.search, signal, activeOnly);
+     return { items: items.map(({ id, code, firstName, lastName, status }) => ({ id, code, name: firstName + " " + lastName, status })),
+       totalPages: Math.ceil(total / options.limit) };
+   }, [org, kind, activeOnly, query]);
+diff --git a/src/features/contribution-types/ContributionTypesWorkspace.tsx b/src/features/contribution-types/ContributionTypesWorkspace.tsx
+index 9d57d2e..780f218 100644
+--- a/src/features/contribution-types/ContributionTypesWorkspace.tsx
++++ b/src/features/contribution-types/ContributionTypesWorkspace.tsx
+@@ -7,6 +7,7 @@ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
+ import Button from "@/components/ui/Button";
+ import ConfirmModal from "@/components/ui/modal/ConfirmModal";
+ import Modal from "@/components/ui/modal/Modal";
++import { nextPageSort } from "@/components/ui/table/paging-sort";
+ import DataTable from "@/components/ui/table/DataTable";
+ import { useToast } from "@/components/ui/toast/ToastProvider";
+ import { archiveContributionType, getContributionType, listContributionTypes } from "@/lib/api/contribution-types";
+@@ -165,11 +166,13 @@ function Register({ org, name, canManage }: { org: string; name: string; canMana
+     {!current?.error && <DataTable<ContributionType> data={data?.items ?? []} rowKey={(row) => row.id} loading={!current}
+       emptyMessage={filters.search || filters.status ? "Aucun type pour ces critères." : "Aucun type de cotisation enregistré."}
+       columns={[
+-        { key: "code", label: "Code" },
+-        { key: "name", label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words font-medium">{row.name}</span> },
++        { key: "code", sortable: true, label: "Code" },
++        { key: "name", sortable: true, label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words font-medium">{row.name}</span> },
+         { key: "description", label: "Description", render: (_, row) => <span className="line-clamp-2 max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
+-        { key: "status", label: "Statut", render: (_, row) => labels[row.status] },
++        { key: "status", sortable: true, label: "Statut", render: (_, row) => labels[row.status] },
+       ]}
++      pagingSort={{ key: filters.sort as undefined | keyof ContributionType, order: filters.order ?? "asc",
++        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
+       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
+         onPageChange: (page) => setFilters((value) => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
+         onLimitChange: (limit) => setFilters((value) => ({ ...value, limit: Math.min(100, limit), page: 1 })),
+diff --git a/src/features/member-categories/MemberCategoriesWorkspace.tsx b/src/features/member-categories/MemberCategoriesWorkspace.tsx
+index b34d7c7..ace199c 100644
+--- a/src/features/member-categories/MemberCategoriesWorkspace.tsx
++++ b/src/features/member-categories/MemberCategoriesWorkspace.tsx
+@@ -7,6 +7,7 @@ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
+ import Button from "@/components/ui/Button";
+ import ConfirmModal from "@/components/ui/modal/ConfirmModal";
+ import Modal from "@/components/ui/modal/Modal";
++import { nextPageSort } from "@/components/ui/table/paging-sort";
+ import DataTable from "@/components/ui/table/DataTable";
+ import { useToast } from "@/components/ui/toast/ToastProvider";
+ import { archiveMemberCategory, getMemberCategory, listMemberCategories } from "@/lib/api/member-categories";
+@@ -168,11 +169,13 @@ function Register({ org, name, canManage, membersHref }: { org: string; name: st
+     {!current?.error && <DataTable<MemberCategory> data={data?.items ?? []} rowKey={(row) => row.id} loading={!current}
+       emptyMessage={filters.search || filters.status ? "Aucune catégorie pour ces critères." : "Aucune catégorie enregistrée."}
+       columns={[
+-        { key: "code", label: "Code" },
+-        { key: "name", label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words font-medium">{row.name}</span> },
++        { key: "code", sortable: true, label: "Code" },
++        { key: "name", sortable: true, label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words font-medium">{row.name}</span> },
+         { key: "description", label: "Description", render: (_, row) => <span className="line-clamp-2 max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
+-        { key: "status", label: "Statut", render: (_, row) => labels[row.status] },
++        { key: "status", sortable: true, label: "Statut", render: (_, row) => labels[row.status] },
+       ]}
++      pagingSort={{ key: filters.sort as undefined | keyof MemberCategory, order: filters.order ?? "asc",
++        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
+       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
+         onPageChange: (page) => setFilters((value) => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
+         onLimitChange: (limit) => setFilters((value) => ({ ...value, limit: Math.min(100, limit), page: 1 })),
+diff --git a/src/features/members/components/MemberDirectory.tsx b/src/features/members/components/MemberDirectory.tsx
+index ab3759d..d07596a 100644
+--- a/src/features/members/components/MemberDirectory.tsx
++++ b/src/features/members/components/MemberDirectory.tsx
+@@ -196,6 +196,7 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
+           <h2 className="text-lg font-semibold">Informations personnelles</h2>
+           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+             {[
++              ["Nom d’utilisateur", personal.username],
+               ["Email", personal.email],
+               ["Téléphone", personal.phone],
+               ["Adresse", personal.address],
+@@ -214,14 +215,22 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
+           const joinedOn = String(new FormData(event.currentTarget).get("joinedOn") ?? "");
+           setAdmissionError(undefined);
+           admissionPending.current = true;
+-          void completeMemberAdmission(organizationId, joinedOn).then(setResult, error => setAdmissionError(memberMutationError(error)))
++          void completeMemberAdmission(organizationId, joinedOn || undefined, result.admissionDeclaration?.version ?? undefined).then(setResult, error => setAdmissionError(memberMutationError(error)))
+             .finally(() => { admissionPending.current = false; });
+         }}>
+           <p>Finalisez la configuration de votre organisation pour utiliser les fonctionnalités de cotisation.</p>
+           {settingsHref && <Link className="underline" href={settingsHref}>Paramètres du calendrier</Link>}
+-          <label className="grid gap-1">Date réelle d’adhésion <span aria-hidden="true">*</span><input type="date" name="joinedOn" required /></label>
++          {result.admissionDeclaration?.state === "PENDING"
++            ? <p>Date déclarée en attente de validation · {result.admissionDeclaration.declaredOn}</p>
++            : <>
++              {result.admissionDeclaration?.state === "CORRECTION_REQUIRED" && <p role="alert">
++                La date déclarée ({result.admissionDeclaration.declaredOn}) doit être corrigée. {result.admissionDeclaration.correctionReason === "MEMBER_ADMISSION_DATE_FUTURE"
++                  ? "Cette date est future." : "Cette journée n’existe pas dans le fuseau configuré."}
++              </p>}
++              <label className="grid gap-1">Date réelle d’adhésion <span aria-hidden="true">*</span><input type="date" name="joinedOn" required /></label>
++            </>}
+           {admissionError && <p role="alert">{admissionError}</p>}
+-          <button type="submit" className="underline">Enregistrer la date d’adhésion</button>
++          <button type="submit" className="underline">{result.admissionDeclaration?.state === "PENDING" ? "Valider la date déclarée" : "Enregistrer la date d’adhésion"}</button>
+         </form>}
+         {categoryAccess && <MemberCategoryAssignmentPanel org={organizationId} member={result}
+           canAssign={categoryAccess.canAssign} settingsHref={categoryAccess.settingsHref} />}
+@@ -240,8 +249,7 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
+   const canReadAssignments = workspace.permissions.includes(memberCategoryAssignmentsRead);
+   const canAssign = canReadAssignments && workspace.permissions.includes(memberCategoriesAssign) && workspace.permissions.includes(memberCategoriesRead);
+   const settingsHref = workspace.permissions.includes(organizationSettingsRead) ? organisationRoutes.settings(workspace.code) : undefined;
+-  const canReadDirectory = canWrite || canManageStatus || ["members.read", "members.categories.assign", "commissions.members.manage", rolesAssign]
+-    .some(permission => workspace.permissions.includes(permission));
++  const canReadDirectory = canWrite || canManageStatus || workspace.permissions.includes("members.read");
+   if (!memberId && !canReadDirectory) return <WorkspaceUnavailable kind="local" />;
+   return memberId
+     ? <MemberDetail key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
+diff --git a/src/features/members/components/MemberForm.tsx b/src/features/members/components/MemberForm.tsx
+index 4163d2d..e834c7b 100644
+--- a/src/features/members/components/MemberForm.tsx
++++ b/src/features/members/components/MemberForm.tsx
+@@ -22,8 +22,8 @@ const personalFields: DynamicFormField[] = [
+ const createFields: DynamicFormField[] = [
+   ...personalFields,
+   { type: "input", name: "joinedOn", label: "Date réelle d’adhésion", inputType: "date", required: true },
+-  { type: "input", name: "username", label: "Nom d’utilisateur", required: true,
+-    helperText: "Identifiant de la fiche. La création ne donne aucun accès à IKBS." },
++  { type: "input", name: "username", label: "Nom d’utilisateur", disabled: true,
++    helperText: "Identifiant réservé automatiquement à l’enregistrement. L’accès nécessite ensuite une invitation." },
+   { type: "input", name: "code", label: "Code membre", disabled: true },
+ ];
+ 
+@@ -42,7 +42,7 @@ export default function MemberForm(props: FormProps) {
+   const [values, setValues] = useState<FormValues>({
+     firstName: member?.firstName ?? "", lastName: member?.lastName ?? "",
+     email: personal?.email ?? "", phone: personal?.phone ?? "", address: personal?.address ?? "",
+-    joinedOn: "", gender: personal?.gender ?? "", username: "", code: "Généré à l’enregistrement",
++    joinedOn: "", gender: personal?.gender ?? "", username: "Généré à l’enregistrement", code: "Généré à l’enregistrement",
+   });
+   const [errors, setErrors] = useState<FormErrors>({});
+   const [submitError, setSubmitError] = useState<{ message: string; calendar: boolean }>();
+@@ -58,7 +58,6 @@ export default function MemberForm(props: FormProps) {
+     const phone = String(values.phone).trim();
+     const address = String(values.address).trim();
+     const gender = values.gender === "MALE" || values.gender === "FEMALE" ? values.gender : null;
+-    const username = String(values.username).trim().toLowerCase();
+     const phoneChanged = phone !== (personal?.phone ?? "");
+     const addressChanged = address !== (personal?.address ?? "");
+     const problems: FormErrors = {};
+@@ -67,9 +66,6 @@ export default function MemberForm(props: FormProps) {
+     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) problems.email = "Saisissez une adresse email valide.";
+     if (phoneChanged && phone && !/^(70|75|76|77|78)\d{7}$/.test(phone)) problems.phone = "Saisissez un numéro sénégalais valide à 9 chiffres.";
+     if (addressChanged && address.length > 300) problems.address = "L’adresse est limitée à 300 caractères.";
+-    if (!member && !/^[a-z0-9._-]{3,50}$/.test(username)) {
+-      problems.username = "Utilisez 3 à 50 lettres, chiffres, points, tirets ou underscores.";
+-    }
+     const joinedOn = String(values.joinedOn);
+     if (!member && !joinedOn) problems.joinedOn = "Renseignez la date réelle d’adhésion.";
+     setErrors(problems);
+@@ -90,10 +86,10 @@ export default function MemberForm(props: FormProps) {
+         props.onSaved(saved);
+       } else {
+         const saved = await createMember(organizationId, {
+-          firstName, lastName, email, username, joinedOn, ...(phone && { phone }),
++          firstName, lastName, email, joinedOn, ...(phone && { phone }),
+           ...(address && { address }), ...(gender && { gender }),
+         });
+-        toast.success("Membre ajouté.");
++        toast.success("Membre ajouté. Nom d’utilisateur : " + saved.username);
+         props.onSaved(saved);
+       }
+     } catch (error) {
+diff --git a/src/features/membership-requests/RequestReview.tsx b/src/features/membership-requests/RequestReview.tsx
+index 0b82b6a..f5718a7 100644
+--- a/src/features/membership-requests/RequestReview.tsx
++++ b/src/features/membership-requests/RequestReview.tsx
+@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
+ import { useSession } from "@/components/auth/SessionProvider";
+ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
+ import Modal from "@/components/ui/modal/Modal";
++import { nextPageSort, type PageSort } from "@/components/ui/table/paging-sort";
+ import DataTable from "@/components/ui/table/DataTable";
+ import { useToast } from "@/components/ui/toast/ToastProvider";
+ import { listMembershipRequests, membershipRequestError, requestStatuses, retryMembershipAccessEmail, reviewMembershipRequest,
+@@ -19,6 +20,7 @@ function Register() {
+   const [status, setStatus] = useState<RequestStatus | "">("PENDING");
+   const [search, setSearch] = useState("");
+   const [page, setPage] = useState(1);
++  const [sort, setSort] = useState<PageSort>({ sort: "createdAt", order: "desc" });
+   const [revision, setRevision] = useState(0);
+   const [selected, setSelected] = useState<MembershipRequest>();
+   const [action, setAction] = useState<"approve" | "reject">();
+@@ -26,7 +28,7 @@ function Register() {
+   const [busy, setBusy] = useState(false);
+   const pending = useRef(false);
+   const toast = useToast();
+-  const key = JSON.stringify([page, status, search, revision]);
++  const key = JSON.stringify([page, status, search, sort, revision]);
+   const [loaded, setLoaded] = useState<{ key: string; data: Awaited<ReturnType<typeof listMembershipRequests>> } |
+     { key: string; error: string }>();
+   const current = loaded?.key === key ? loaded : undefined;
+@@ -34,12 +36,12 @@ function Register() {
+ 
+   useEffect(() => {
+     const request = new AbortController();
+-    void listMembershipRequests(page, status, search, request.signal).then(
++    void listMembershipRequests(page, status, search, request.signal, sort).then(
+       (data) => { if (!request.signal.aborted) setLoaded({ key, data }); },
+       (failure) => { if (!request.signal.aborted) setLoaded({ key, error: membershipRequestError(failure) }); },
+     );
+     return () => request.abort();
+-  }, [key, page, status, search]);
++  }, [key, page, status, search, sort]);
+ 
+   function close() {
+     if (pending.current) return;
+@@ -124,13 +126,15 @@ function Register() {
+       : <DataTable<MembershipRequest> data={data?.data ?? []} rowKey={({ id }) => id} loading={!current}
+         emptyMessage="Aucune demande pour ces filtres."
+         columns={[
+-          { key: "reference", label: "Référence", render: (_, item) => <button type="button"
++          { key: "reference", sortable: true, label: "Référence", render: (_, item) => <button type="button"
+             className="font-medium text-ikbs-primary hover:underline" onClick={() => { setSelected(item); setAction(undefined); setError(undefined); }}>{item.reference}</button> },
+-          { key: "organizationName", label: "Organisation", render: (_, item) => <span className="whitespace-normal break-words">{item.organizationName}</span> },
+-          { key: "firstName", label: "Demandeur", render: (_, item) => <span className="whitespace-normal">{item.firstName} {item.lastName}</span> },
+-          { key: "status", label: "Statut", render: (_, item) => labels[item.status] },
+-          { key: "createdAt", label: "Date", render: (_, item) => new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC" }).format(new Date(item.createdAt)) },
++          { key: "organizationName", sortable: true, label: "Organisation", render: (_, item) => <span className="whitespace-normal break-words">{item.organizationName}</span> },
++          { key: "firstName", sortable: true, label: "Demandeur", render: (_, item) => <span className="whitespace-normal">{item.firstName} {item.lastName}</span> },
++          { key: "status", sortable: true, label: "Statut", render: (_, item) => labels[item.status] },
++          { key: "createdAt", sortable: true, label: "Date", render: (_, item) => new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC" }).format(new Date(item.createdAt)) },
+         ]}
++        pagingSort={{ key: sort.sort as keyof MembershipRequest, order: sort.order ?? "desc",
++          onChange: (key) => { setSort((current) => nextPageSort(current, String(key))); setPage(1); } }}
+         pagination={data && { enabled: true, page, limit: 10, total: data.pagination.total,
+           totalPages: data.pagination.totalPages, onPageChange: setPage }}
+       />}
+@@ -163,7 +167,7 @@ function Register() {
+           {action ? <form className="space-y-3" onSubmit={review}>
+             {action === "approve" ? <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+               <legend className="font-semibold">Informations d’adhésion du fondateur</legend>
+-              <p className="text-sm text-ikbs-muted sm:col-span-2">Renseignez les informations confirmées. Si vous indiquez une date, choisissez aussi le fuseau qui permet de la valider.</p>
++              <p className="text-sm text-ikbs-muted sm:col-span-2">Renseignez les informations confirmées. Une date déclarée sans fuseau sera conservée en attente de validation.</p>
+               <label className="grid gap-1 text-sm font-medium">Date réelle d’adhésion du fondateur (facultative)
+                 <input className={field} name="founderJoinedOn" type="date" />
+               </label>
+diff --git a/src/lib/api/commission-functions.ts b/src/lib/api/commission-functions.ts
+index 2ebaab1..5279b6c 100644
+--- a/src/lib/api/commission-functions.ts
++++ b/src/lib/api/commission-functions.ts
+@@ -11,10 +11,12 @@ function path(organizationId: string, id?: string) {
+     (id ? "/" + encodeURIComponent(id) : "");
+ }
+ 
+-export function listCommissionFunctions(organizationId: string, { page, limit, search, status }: CommissionFilters, signal: AbortSignal) {
++export function listCommissionFunctions(organizationId: string, { page, limit, search, status, sort, order }: CommissionFilters, signal: AbortSignal) {
+   const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+   if (search) query.set("search", search);
+   if (status) query.set("status", status);
++  if (sort) query.set("sort", sort);
++  if (order) query.set("order", order);
+   return apiClient<FunctionPage>(path(organizationId) + "?" + query, { signal });
+ }
+ 
+diff --git a/src/lib/api/commissions.ts b/src/lib/api/commissions.ts
+index 11d99b4..5e43480 100644
+--- a/src/lib/api/commissions.ts
++++ b/src/lib/api/commissions.ts
+@@ -1,3 +1,4 @@
++import type { PageSort } from "../../types/paging-sort";
+ import { ApiError, apiClient } from "./client";
+ 
+ export type CommissionStatus = "ACTIVE" | "ARCHIVED";
+@@ -15,7 +16,7 @@ export interface Commission {
+   archivedAt: string | null;
+ }
+ 
+-export interface CommissionFilters {
++export interface CommissionFilters extends PageSort {
+   page: number;
+   limit: number;
+   search: string;
+@@ -44,6 +45,8 @@ export function listCommissions(organizationId: string, filters: CommissionFilte
+   const query = new URLSearchParams({ page: String(filters.page), limit: String(filters.limit) });
+   if (filters.search) query.set("search", filters.search);
+   if (filters.status) query.set("status", filters.status);
++  if (filters.sort) query.set("sort", filters.sort);
++  if (filters.order) query.set("order", filters.order);
+   return apiClient<CommissionPage>(path(organizationId) + "?" + query, { signal });
+ }
+ 
+diff --git a/src/lib/api/contribution-configurations.ts b/src/lib/api/contribution-configurations.ts
+index 4157118..98c5a46 100644
+--- a/src/lib/api/contribution-configurations.ts
++++ b/src/lib/api/contribution-configurations.ts
+@@ -9,8 +9,8 @@ const base = (org: string, id?: string) => "/organizations/" + encodeURIComponen
+   "/contribution-configurations" + (id ? "/" + encodeURIComponent(id) : "");
+ const mutation = (method: string, value: object, signal: AbortSignal) => ({ method, body: JSON.stringify(value), signal });
+ 
+-export function listConfigurations(org: string, { page, limit, search, status, contributionTypeId }: ConfigurationQuery, signal: AbortSignal) {
+-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }),
++export function listConfigurations(org: string, { page, limit, search, status, sort, order, contributionTypeId }: ConfigurationQuery, signal: AbortSignal) {
++  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(sort && { sort }), ...(order && { order }), ...(search && { search }),
+     ...(status && { status }), ...(contributionTypeId && { contributionTypeId }) });
+   return apiClient<ConfigurationPage>(base(org) + "?" + query, { signal });
+ }
+diff --git a/src/lib/api/contribution-types.ts b/src/lib/api/contribution-types.ts
+index 6c87285..b7ce60b 100644
+--- a/src/lib/api/contribution-types.ts
++++ b/src/lib/api/contribution-types.ts
+@@ -4,8 +4,8 @@ import { apiClient } from "./client";
+ const path = (org: string, id?: string) =>
+   "/organizations/" + encodeURIComponent(org) + "/contribution-types" + (id ? "/" + encodeURIComponent(id) : "");
+ 
+-export function listContributionTypes(org: string, { page, limit, search, status }: ContributionTypeFilters, signal: AbortSignal) {
+-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }), ...(status && { status }) });
++export function listContributionTypes(org: string, { page, limit, search, status, sort, order }: ContributionTypeFilters, signal: AbortSignal) {
++  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(sort && { sort }), ...(order && { order }), ...(search && { search }), ...(status && { status }) });
+   return apiClient<ContributionTypePage>(path(org) + "?" + query, { signal });
+ }
+ export function getContributionType(org: string, id: string, signal: AbortSignal) {
+diff --git a/src/lib/api/member-categories.ts b/src/lib/api/member-categories.ts
+index 7f683e5..9b1f02b 100644
+--- a/src/lib/api/member-categories.ts
++++ b/src/lib/api/member-categories.ts
+@@ -4,8 +4,8 @@ import { apiClient } from "./client";
+ const path = (org: string, id?: string) =>
+   "/organizations/" + encodeURIComponent(org) + "/member-categories" + (id ? "/" + encodeURIComponent(id) : "");
+ 
+-export function listMemberCategories(org: string, { page, limit, search, status }: MemberCategoryFilters, signal: AbortSignal) {
+-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }), ...(status && { status }) });
++export function listMemberCategories(org: string, { page, limit, search, status, sort, order }: MemberCategoryFilters, signal: AbortSignal) {
++  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(sort && { sort }), ...(order && { order }), ...(search && { search }), ...(status && { status }) });
+   return apiClient<MemberCategoryPage>(path(org) + "?" + query, { signal });
+ }
+ export function getMemberCategory(org: string, id: string, signal: AbortSignal) {
+diff --git a/src/lib/api/members.ts b/src/lib/api/members.ts
+index a45c863..4404740 100644
+--- a/src/lib/api/members.ts
++++ b/src/lib/api/members.ts
+@@ -14,6 +14,7 @@ export interface DirectoryMember {
+ export type MemberGender = "MALE" | "FEMALE";
+ 
+ export interface MemberPersonalDetails {
++  username?: string;
+   email: string;
+   phone: string | null;
+   address: string | null;
+@@ -23,6 +24,12 @@ export interface MemberPersonalDetails {
+ export interface MemberDetail extends DirectoryMember {
+   joinedOn: string | null;
+   canCompleteAdmission?: boolean;
++  admissionDeclaration?: {
++    state: "MISSING" | "PENDING" | "CORRECTION_REQUIRED" | "VALIDATED";
++    declaredOn: string | null;
++    version: number | null;
++    correctionReason: "MEMBER_ADMISSION_DATE_INVALID" | "MEMBER_ADMISSION_DATE_FUTURE" | null;
++  };
+   personal?: MemberPersonalDetails;
+ }
+ 
+@@ -45,6 +52,13 @@ export function listMembers(id: string, page: number, limit: number, search: str
+   return apiClient<MemberPage>(directoryPath(id) + "?" + params, { signal });
+ }
+ 
++export function listMemberOptions(id: string, purpose: "participation" | "configuration", page: number, limit: number,
++  search: string, signal: AbortSignal, activeOnly = false) {
++  const params = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }),
++    ...(activeOnly && { status: "ACTIVE" }) });
++  return apiClient<MemberPage>(directoryPath(id) + "/" + purpose + "-options?" + params, { signal });
++}
++
+ export function getMember(id: string, memberId: string, signal: AbortSignal) {
+   return apiClient<MemberDetail>(directoryPath(id) + "/" + encodeURIComponent(memberId), { signal });
+ }
+@@ -82,7 +96,6 @@ export interface MemberNames {
+ 
+ export interface CreateMemberInput extends MemberNames {
+   joinedOn: string;
+-  username: string;
+   email: string;
+   phone?: string;
+   address?: string;
+@@ -90,7 +103,7 @@ export interface CreateMemberInput extends MemberNames {
+ }
+ 
+ export function createMember(id: string, input: CreateMemberInput) {
+-  return apiClient<DirectoryMember>(directoryPath(id), { method: "POST", body: JSON.stringify(input) });
++  return apiClient<DirectoryMember & { username: string }>(directoryPath(id), { method: "POST", body: JSON.stringify(input) });
+ }
+ 
+ export function updateMember(id: string, memberId: string, input: Partial<MemberNames & MemberPersonalDetails>) {
+@@ -102,7 +115,9 @@ export function memberMutationError(error: unknown) {
+   if (error instanceof ApiError) {
+     if (error.code === "MEMBER_EMAIL_ALREADY_EXISTS") return "Cette adresse email est déjà utilisée dans l’organisation.";
+     if (error.code === "MEMBER_USERNAME_ALREADY_EXISTS") return "Ce nom d’utilisateur est déjà utilisé dans l’organisation.";
++    if (error.code === "MEMBER_USERNAME_UNAVAILABLE") return "Aucun nom d’utilisateur n’a pu être réservé. Contactez l’administrateur.";
+     if (error.code === "MEMBER_CODE_ALREADY_EXISTS") return "Le code généré est déjà utilisé. Contactez l’administrateur.";
++    if (error.code === "MEMBER_ADMISSION_VERSION_CONFLICT") return "La déclaration a changé. Rechargez la fiche avant de réessayer.";
+     if (error.code === "MEMBER_ADMISSION_DATE_INVALID") return "La date réelle d’adhésion est invalide ou inexistante dans le fuseau de l’organisation.";
+     if (error.code === "MEMBER_ADMISSION_DATE_FUTURE") return "La date d’adhésion ne peut pas être future.";
+     if (error.code === "ORGANIZATION_CALENDAR_UNAVAILABLE") return "Le fuseau horaire doit être configuré dans les paramètres de l’organisation.";
+@@ -139,8 +154,8 @@ export function readMemberStatusHistory(org: string, id: string, before: number
+     "/status-history?limit=10" + (before === null ? "" : "&before=" + before), { signal });
+ }
+ 
+-export function completeMemberAdmission(org: string, joinedOn: string) {
+-  return apiClient<MemberDetail>(directoryPath(org) + "/me/admission", { method: "PATCH", body: JSON.stringify({ joinedOn }) });
++export function completeMemberAdmission(org: string, joinedOn?: string, version?: number) {
++  return apiClient<MemberDetail>(directoryPath(org) + "/me/admission", { method: "PATCH", body: JSON.stringify({ joinedOn, version }) });
+ }
+ 
+ export function readMyCommissions(org: string, signal: AbortSignal) {
+diff --git a/src/lib/api/membership-requests.ts b/src/lib/api/membership-requests.ts
+index b7237d1..fb84a0d 100644
+--- a/src/lib/api/membership-requests.ts
++++ b/src/lib/api/membership-requests.ts
+@@ -1,3 +1,4 @@
++import type { PageSort } from "../../types/paging-sort";
+ import { ApiError, apiClient } from "./client";
+ 
+ const base = "/membership-requests";
+@@ -54,8 +55,8 @@ export function linkMembershipRequest(reference: string, code: string) {
+   return apiClient<void>(base + "/claim", { method: "POST", body: JSON.stringify({ reference, code }) });
+ }
+ 
+-export function listMembershipRequests(page: number, status: RequestStatus | "", search: string, signal: AbortSignal) {
+-  const query = new URLSearchParams({ page: String(page), limit: "10", ...(status && { status }), ...(search && { search }) });
++export function listMembershipRequests(page: number, status: RequestStatus | "", search: string, signal: AbortSignal, { sort, order }: PageSort = {}) {
++  const query = new URLSearchParams({ page: String(page), limit: "10", ...(sort && { sort }), ...(order && { order }), ...(status && { status }), ...(search && { search }) });
+   return apiClient<{ data: MembershipRequest[]; pagination: { total: number; totalPages: number } }>(
+     base + "?" + query, { signal },
+   );
+@@ -90,7 +91,6 @@ export function membershipRequestError(error: unknown) {
+     if (error.code === "APPLICANT_ACCOUNT_UNAVAILABLE") return "Le compte du demandeur est indisponible ou son adresse a changé.";
+     if (error.status === 401) return "Reconnectez-vous pour continuer.";
+     if (error.status === 403) return "Votre compte ne peut pas effectuer cette action.";
+-    if (error.code === "FOUNDER_ADMISSION_CALENDAR_REQUIRED") return "Choisissez un fuseau pour valider cette date, ou laissez la date vide.";
+     if (error.code === "INVALID_FOUNDER_ADMISSION") return "Vérifiez la date d’adhésion et le fuseau IANA.";
+     if (error.code === "MEMBER_ADMISSION_DATE_INVALID") return "La date réelle d’adhésion est invalide ou inexistante dans le fuseau de l’organisation.";
+     if (error.code === "MEMBER_ADMISSION_DATE_FUTURE") return "La date d’adhésion ne peut pas être future.";
+diff --git a/src/types/contribution-configurations.ts b/src/types/contribution-configurations.ts
+index 780158f..beb9386 100644
+--- a/src/types/contribution-configurations.ts
++++ b/src/types/contribution-configurations.ts
+@@ -1,3 +1,4 @@
++import type { PageSort } from "./paging-sort";
+ export type Frequency = "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "SEMI_ANNUAL" | "ANNUAL" | "ONE_TIME";
+ export type ConfigurationStatus = "DRAFT" | "ARCHIVED" | "ACTIVE" | "INACTIVE";
+ export type DeadlineRule = { kind: "PERIOD_END" } | { kind: "DAYS_AFTER_EFFECTIVE_START"; days: number } |
+@@ -36,7 +37,7 @@ export interface ConfigurationPage {
+   total: number;
+   totalPages: number;
+ }
+-export interface ConfigurationQuery {
++export interface ConfigurationQuery extends PageSort {
+   page: number;
+   limit: number;
+   search?: string;
+diff --git a/src/types/contribution-types.ts b/src/types/contribution-types.ts
+index 300b434..9006103 100644
+--- a/src/types/contribution-types.ts
++++ b/src/types/contribution-types.ts
+@@ -1,3 +1,4 @@
++import type { PageSort } from "./paging-sort";
+ export type ContributionTypeStatus = "ACTIVE" | "ARCHIVED";
+ 
+ export interface ContributionTypeInput {
+@@ -16,7 +17,7 @@ export interface ContributionType extends ContributionTypeInput {
+   archivedAt: string | null;
+ }
+ 
+-export interface ContributionTypeFilters {
++export interface ContributionTypeFilters extends PageSort {
+   page: number;
+   limit: number;
+   search: string;
+diff --git a/src/types/member-categories.ts b/src/types/member-categories.ts
+index e894da7..219b7de 100644
+--- a/src/types/member-categories.ts
++++ b/src/types/member-categories.ts
+@@ -1,3 +1,4 @@
++import type { PageSort } from "./paging-sort";
+ export type MemberCategoryStatus = "ACTIVE" | "ARCHIVED";
+ 
+ export interface MemberCategoryInput {
+@@ -16,7 +17,7 @@ export interface MemberCategory extends MemberCategoryInput {
+   archivedAt: string | null;
+ }
+ 
+-export interface MemberCategoryFilters {
++export interface MemberCategoryFilters extends PageSort {
+   page: number;
+   limit: number;
+   search: string;
+diff --git a/src/types/paging-sort.ts b/src/types/paging-sort.ts
+new file mode 100644
+index 0000000..028b283
+--- /dev/null
++++ b/src/types/paging-sort.ts
+@@ -0,0 +1,4 @@
++export interface PageSort {
++  sort?: string;
++  order?: "asc" | "desc";
++}
+diff --git a/tests/member-admission-browser/browser.mjs b/tests/member-admission-browser/browser.mjs
+index 6b47148..1ce78e0 100644
+--- a/tests/member-admission-browser/browser.mjs
++++ b/tests/member-admission-browser/browser.mjs
+@@ -1,4 +1,5 @@
+ import assert from "node:assert/strict";
++import { createHash, randomUUID } from "node:crypto";
+ import { spawn } from "node:child_process";
+ import { once } from "node:events";
+ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+@@ -99,7 +100,7 @@ try {
+   const memberForm = async (suffix, date) => {
+     await click("Ajouter un membre");
+     for (const [name, field] of Object.entries({ firstName: "Membre", lastName: suffix,
+-      email: suffix + "@example.test", username: "membre." + suffix, joinedOn: date })) await fill(input(name), field);
++      email: suffix + "@example.test", joinedOn: date })) await fill(input(name), field);
+   };
+   const settingsLink = () => evaluate('[...document.querySelectorAll("a")].some(a=>a.innerText==="Ouvrir les paramètres")');
+   const double = label => wait(label, () => evaluate(`(() => { const b=[...document.querySelectorAll("button")].find(x=>x.innerText.trim()===${JSON.stringify(label)}&&!x.disabled); if(!b)return false; b.click(); b.click(); return true; })()`));
+@@ -281,6 +282,142 @@ try {
+   await click("Enregistrer la date d’adhésion");
+   await text("29/02/2024");
+   mark("D-CHROME");
++
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await login("reviewer");
++  await visit("/dash/demandes");
++  await click("DEM-2026-900003");
++  await click("Approuver");
++  await fill(input("founderJoinedOn"), "2024-02-29");
++  await click("Confirmer l’approbation");
++  let declarationOrg;
++  await wait("Approbation avec date seule", async () => {
++    const result = await api("GET", "/api/v1/membership-requests?page=1&limit=10", undefined, 200);
++    declarationOrg = result.data.find(item => item.reference === "DEM-2026-900003")?.organizationId;
++    return Boolean(declarationOrg);
++  });
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await login("founder");
++  const declarationPath = "/api/v1/organizations/" + declarationOrg;
++  const { code: declarationCode } = await api("GET", declarationPath, undefined, 200);
++  await visit("/espace/" + declarationCode + "/membres/me");
++  await text("Date déclarée en attente de validation");
++  await api("PUT", declarationPath + "/settings", { version: 0, timeZone: "Africa/Dakar" }, 200);
++  await click("Valider la date déclarée");
++  await text("29/02/2024");
++  mark("R1-FON03", "R1-FON06");
++
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await login("admin");
++  const email = "invitation-synthetique@example.test";
++  const memberInput = { firstName: "Élise-Marie", lastName: "N’Diaye", email, joinedOn: "2024-02-29" };
++  const invited = await api("POST", memberPath, memberInput, 201);
++  const homonym = await api("POST", memberPath, { ...memberInput, email: "homonyme@example.test" }, 201);
++  assert.match(invited.username, /^elisemariendiaye[0-9]+$/);
++  assert.notEqual(homonym.username, invited.username);
++  const profileForCreation = await api("GET", "/api/v1/auth/me", undefined, 200);
++  const secondOrganization = profileForCreation.organizations.find(item => item.code === "A4400002");
++  assert.ok(secondOrganization);
++  const parallelCreations = await Promise.all([
++    api("POST", memberPath, { ...memberInput, email: "parallele-a@example.test" }, 201),
++    api("POST", "/api/v1/organizations/" + secondOrganization.id + "/members",
++      { ...memberInput, email: "parallele-b@example.test" }, 201),
++  ]);
++  assert.equal(new Set([invited, homonym, ...parallelCreations].map(member => member.username)).size, 4);
++  const renamePath = memberPath + "/" + parallelCreations[0].id;
++  const renamed = await api("PATCH", renamePath, { lastName: "Renommée" }, 200);
++  assert.equal(renamed.personal.username, parallelCreations[0].username);
++  mark("R1-USERNAME-CONCURRENCE");
++  await api("POST", "/api/v1/auth/login", { identifier: invited.username, password: randomUUID() }, 401);
++  const invitePath = memberPath + "/" + invited.id + "/invitation";
++  await api("POST", invitePath, undefined, 200);
++  await api("POST", invitePath, undefined, 429);
++  const mail = JSON.parse(readFileSync("mail-" + createHash("sha256").update(email).digest("hex") + ".json", "utf8"));
++  assert.equal(mail.username, invited.username);
++  assert.equal(mail.displayName, "Élise-Marie N’Diaye");
++  assert.equal(mail.organizationName, "Configuration Dakar");
++
++  const action = new URL(mail.passwordLink);
++  assert.equal(action.pathname, "/choisir-mot-de-passe");
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  const password = randomUUID();
++  await api("POST", "/api/v1/auth/password/reset", { code: action.hash.slice(1), password }, 204);
++  const userByAlias = await api("POST", "/api/v1/auth/login", { identifier: invited.username.toUpperCase(), password }, 200);
++  await api("GET", memberPath, undefined, 403);
++  const self = await api("GET", memberPath + "/me", undefined, 200);
++  assert.equal(self.id, invited.id);
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await api("GET", "/api/v1/auth/me", undefined, 401);
++  const userByEmail = await api("POST", "/api/v1/auth/login", { identifier: email, password }, 200);
++  assert.equal(userByAlias.user.id, userByEmail.user.id);
++  assert.deepEqual(userByAlias.organizations, userByEmail.organizations);
++  mark("R1-USERNAME", "R1-INVITATION", "R1-AUTH");
++
++  const sortHeader = async (column) => {
++    for (const direction of ["ascending", "descending"]) {
++      await wait("Colonne " + column, () => evaluate(`(() => {
++        const b = [...document.querySelectorAll("th button")].find(button => button.firstChild?.textContent.trim() === ${JSON.stringify(column)});
++        if (!b) return false;
++        b.focus();
++        if (document.activeElement !== b || b.tabIndex < 0) return false;
++        b.click(); return true;
++      })()`));
++      await wait("Tri " + direction, () => evaluate(`document.querySelector('th[aria-sort="${direction}"]')?.innerText.includes(${JSON.stringify(column)}) === true`));
++    }
++  };
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await visit("/proposer-organisation");
++  await text("Proposer une organisation");
++  const requiredLabels = () => evaluate(`(() => {
++    const required = [...document.querySelectorAll("input[required], textarea[required], select[required]")];
++    return required.length > 0 && required.every(field => [...field.labels].some(label => label.textContent.includes("*")));
++  })()`);
++  await wait("Champs obligatoires identifiés", requiredLabels);
++  await screenshot("r1-demande-requis.png");
++  mark("R1-UI01");
++  await login("reviewer");
++  await visit("/dash/demandes");
++  await sortHeader("Référence");
++  mark("R1-TRI01");
++  await visit("/dash/fonctions");
++  await click("Nouvelle fonction");
++  await wait("Champs obligatoires identifiés", requiredLabels);
++  await screenshot("r1-fonction-requis.png");
++  mark("R1-UI03");
++  const definition = await api("POST", "/api/v1/commission-function-definitions", { name: "Fonction témoin", description: null }, 201);
++  await api("POST", "/api/v1/commission-function-definitions", { name: "Fonction disponible", description: null }, 201);
++
++  await api("POST", "/api/v1/auth/logout", undefined, 204);
++  await login("admin");
++  const localReference = "/api/v1/organizations/" + org + "/commission-function-reference";
++  await api("PATCH", localReference + "/" + definition.id, { enabled: true }, 200);
++  await visit("/espace/A4400001/commissions/fonctions");
++  await sortHeader("Nom");
++  await text("Fonction témoin");
++  await text("Non activée");
++  const actionIcons = await evaluate(`["Activer la fonction", "Désactiver la fonction"].map(label =>
++    document.querySelector('button[aria-label="' + label + '"] svg')?.getAttribute("class"))`);
++  assert.ok(actionIcons.every(Boolean));
++  assert.notEqual(...actionIcons);
++  await screenshot("r1-fonctions-organisation.png");
++  mark("R1-TRI05", "R1-UI05", "R1-UI06");
++  for (const [path, column, id] of [
++    ["/membres", "Nom complet", "TRI02"],
++    ["/membres/categories", "Libellé", "TRI03"],
++    ["/commissions", "Nom", "TRI04"],
++    ["/cotisations/types", "Libellé", "TRI06"],
++    ["/cotisations/configurations", "Libellé", "TRI07"],
++  ]) {
++    await visit("/espace/A4400001" + path);
++    await sortHeader(column);
++    mark("R1-" + id);
++  }
++  await visit(directory);
++  await click("Ajouter un membre");
++  await wait("Champs obligatoires identifiés", requiredLabels);
++  assert.equal(await evaluate(`document.querySelector('input[name="username"]')?.disabled`), true);
++  await screenshot("r1-membre-requis.png");
++  mark("R1-UI02");
+ } finally {
+   clearTimeout(watchdog);
+   cdp?.close();
+diff --git a/tests/member-admission-browser/fastify.ts.fixture b/tests/member-admission-browser/fastify.ts.fixture
+index ce49788..dc98e68 100644
+--- a/tests/member-admission-browser/fastify.ts.fixture
++++ b/tests/member-admission-browser/fastify.ts.fixture
+@@ -7,10 +7,11 @@ import { MemberId } from "./src/modules/members/domain/value-objects/member-id";
+ import { MemberCode } from "./src/modules/members/domain/value-objects/member-code";
+ import { MemberUsername } from "./src/modules/members/domain/value-objects/member-username";
+ import assert from "node:assert/strict";
+-import { randomUUID } from "node:crypto";
++import { createHash, randomUUID } from "node:crypto";
+ import { existsSync, readFileSync, writeFileSync } from "node:fs";
+ import { getApp } from "firebase-admin/app";
+ import { getAuth } from "firebase-admin/auth";
++import { createAuthService } from "./src/modules/auth/infrastructure/auth-factory";
+ import { buildApp } from "./src/app/app";
+ import { getFirebaseFirestore } from "./src/config/firebase";
+ import { FirebaseAuthStore } from "./src/modules/auth/infrastructure/auth-store";
+@@ -37,7 +38,13 @@ async function main() {
+   assert.equal(process.env.IKBS_DEV_BOOTSTRAP_SUPER_ADMIN, "0");
+   assert.equal(process.env.IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN, "0");
+   const testClock = { now: () => existsSync("clock.txt") ? new Date(readFileSync("clock.txt", "utf8")) : new Date("2027-01-15T12:00:00Z") };
+-  const app = buildApp({ categoryClock: testClock });
++  const auth = createAuthService((mail) => {
++    const key = createHash("sha256").update(mail.email).digest("hex");
++    writeFileSync("mail-" + key + ".json", JSON.stringify(mail), { mode: 0o600 });
++    return Promise.resolve();
++  });
++  assert.ok(auth);
++  const app = buildApp({ categoryClock: testClock, auth });
+   const firestore = getFirebaseFirestore();
+   const store = new FirebaseAuthStore(firestore);
+   const identities = new StoredIdentities(store);
+@@ -99,7 +106,7 @@ async function main() {
+     ] });
+     accounts[name] = { email, password };
+     if (name === "founder") {
+-      for (const index of [1, 2]) await new FirebaseMembershipRequestRepository().save(MembershipRequest.create({
++      for (const index of [1, 2, 3]) await new FirebaseMembershipRequestRepository().save(MembershipRequest.create({
+         id: MembershipRequestId.create(randomUUID()), reference: MembershipRequestReference.create("DEM-2026-90000" + index),
+         firstName: "Awa", lastName: "Fondatrice", email, applicantId: id,
+         organizationName: "Fondation synthétique " + index, organizationObjective: "Recette locale du parcours fondateur.",
+diff --git a/tests/organization-settings-browser/run.sh b/tests/organization-settings-browser/run.sh
+index efaae17..0773540 100644
+--- a/tests/organization-settings-browser/run.sh
++++ b/tests/organization-settings-browser/run.sh
+@@ -29,7 +29,7 @@ pids=()
+ cleanup() {
+   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+   for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+-  rm -f fixtures.json
++  rm -f fixtures.json mail-*.json
+ }
+ trap cleanup EXIT
+ trap 'exit 130' INT

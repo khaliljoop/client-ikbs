@@ -1,0 +1,1 @@
+Identité des services permanents et bootstraps inchangés. API et frontend HTTP 200. Ports temporaires libres.

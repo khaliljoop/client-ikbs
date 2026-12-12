@@ -1,0 +1,11 @@
+PUBLICATION_INVENTORY {"before":561,"after":567,"collections":["configuration_revisions","configurations","publication_events","publication_guards","publication_reservations","publication_revisions","publication_windows","settings_guards","settings_guards"]}
+R2_VOLUME {"size":1,"status":201,"elapsedMs":55,"reads":16,"categoryReferenceReads":0,"queries":3,"writes":9,"guardBytes":32}
+R2_VOLUME {"size":100,"status":201,"elapsedMs":61,"reads":16,"categoryReferenceReads":0,"queries":3,"writes":9,"guardBytes":34}
+R2_VOLUME {"size":500,"status":201,"elapsedMs":64,"reads":16,"categoryReferenceReads":0,"queries":3,"writes":9,"guardBytes":34}
+R2_VOLUME {"size":1000,"status":201,"elapsedMs":66,"reads":16,"categoryReferenceReads":0,"queries":3,"writes":9,"guardBytes":35}
+R2_VOLUME {"size":10000,"status":201,"elapsedMs":200,"reads":16,"categoryReferenceReads":0,"queries":3,"writes":9,"guardBytes":36}
+Calendar migration refused: Invalid configuration, target or operation.
+ FAIL  tests/integration/organization-settings/settings-types.http.test.ts > qualifies the dedicated migration command with process inspection
+Calendar migration refused: Invalid configuration, target or operation.
+ Test Files  1 failed | 61 passed (62)
+      Tests  1 failed | 341 passed (342)

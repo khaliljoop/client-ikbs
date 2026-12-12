@@ -1,0 +1,5 @@
+COMMAND     PID  USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+node       9585 senrm   29u  IPv4 0x7252c748d7c34a51      0t0  TCP 127.0.0.1:19099 (LISTEN)
+java       9670 senrm  138u  IPv6 0xd82b52b0caa4232e      0t0  TCP 127.0.0.1:18081 (LISTEN)
+com.docke 31900 senrm  233u  IPv4  0x57371a0b0a3014a      0t0  TCP 127.0.0.1:3000 (LISTEN)
+node      68940 senrm   17u  IPv6 0xe2122bce754c807b      0t0  TCP *:3000 (LISTEN)
