@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import Button from "@/components/ui/Button";
 import { listContributionTypes } from "@/lib/api/contribution-types";
 import { listCommissions } from "@/lib/api/commissions";
-import { listMembers } from "@/lib/api/members";
+import { listMemberOptions } from "@/lib/api/members";
 import { listMemberCategories } from "@/lib/api/member-categories";
 import { fieldClass } from "./presentation";
 import { ReadError, usePrivateRead } from "./PrivateRead";
@@ -23,7 +23,7 @@ export default function ReferencePicker({ org, kind, activeOnly, onSelect, unava
     if (kind === "type") return listContributionTypes(org, options, signal);
     if (kind === "category") return listMemberCategories(org, options, signal);
     if (kind === "commission") return listCommissions(org, options, signal);
-    const { items, total } = await listMembers(org, query.page, options.limit, query.search, signal, activeOnly ? "ACTIVE" : undefined);
+    const { items, total } = await listMemberOptions(org, "configuration", query.page, options.limit, query.search, signal, activeOnly);
     return { items: items.map(({ id, code, firstName, lastName, status }) => ({ id, code, name: firstName + " " + lastName, status })),
       totalPages: Math.ceil(total / options.limit) };
   }, [org, kind, activeOnly, query]);

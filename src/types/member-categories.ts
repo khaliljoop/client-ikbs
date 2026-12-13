@@ -1,3 +1,4 @@
+import type { PageSort } from "./paging-sort";
 export type MemberCategoryStatus = "ACTIVE" | "ARCHIVED";
 
 export interface MemberCategoryInput {
@@ -16,7 +17,7 @@ export interface MemberCategory extends MemberCategoryInput {
   archivedAt: string | null;
 }
 
-export interface MemberCategoryFilters {
+export interface MemberCategoryFilters extends PageSort {
   page: number;
   limit: number;
   search: string;

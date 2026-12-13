@@ -9,8 +9,8 @@ const base = (org: string, id?: string) => "/organizations/" + encodeURIComponen
   "/contribution-configurations" + (id ? "/" + encodeURIComponent(id) : "");
 const mutation = (method: string, value: object, signal: AbortSignal) => ({ method, body: JSON.stringify(value), signal });
 
-export function listConfigurations(org: string, { page, limit, search, status, contributionTypeId }: ConfigurationQuery, signal: AbortSignal) {
-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }),
+export function listConfigurations(org: string, { page, limit, search, status, sort, order, contributionTypeId }: ConfigurationQuery, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(sort && { sort }), ...(order && { order }), ...(search && { search }),
     ...(status && { status }), ...(contributionTypeId && { contributionTypeId }) });
   return apiClient<ConfigurationPage>(base(org) + "?" + query, { signal });
 }

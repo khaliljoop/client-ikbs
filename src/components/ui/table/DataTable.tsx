@@ -7,6 +7,7 @@ import type {
 
 export default function DataTable<T extends object>({
   columns,
+  pagingSort,
   data,
   search,
   pagination,
@@ -86,6 +87,7 @@ export default function DataTable<T extends object>({
               {columns.map((column) => (
                 <th
                   key={String(column.key)}
+                  aria-sort={column.sortable && pagingSort?.key === column.key ? (pagingSort.order === "asc" ? "ascending" : "descending") : undefined}
                   className={`
                     px-4 py-3
                     text-left
@@ -95,7 +97,11 @@ export default function DataTable<T extends object>({
                     ${column.className ?? ""}
                   `}
                 >
-                  {column.label}
+                  {column.sortable && pagingSort
+                    ? <button type="button" className="inline-flex items-center gap-2" onClick={() => pagingSort.onChange(column.key)}>
+                      {column.label}{pagingSort.key === column.key && <span aria-hidden="true">{pagingSort.order === "asc" ? "↑" : "↓"}</span>}
+                    </button>
+                    : column.label}
                 </th>
               ))}
 

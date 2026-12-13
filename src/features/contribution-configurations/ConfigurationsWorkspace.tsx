@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import Button from "@/components/ui/Button";
+import { nextPageSort } from "@/components/ui/table/paging-sort";
 import DataTable from "@/components/ui/table/DataTable";
 import { organisationRoutes } from "@/config/routes";
 import { listConfigurations } from "@/lib/api/contribution-configurations";
@@ -73,17 +74,19 @@ function Catalogue({ access }: { access: ConfigurationAccess }) {
       <DataTable<ConfigurationMetadata> data={page?.items ?? []} rowKey={row => row.id} loading={!current}
         emptyMessage="Aucune configuration pour ces critères."
         columns={[
-          { key: "code", label: "Code" },
-          { key: "name", label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words">{row.name}</span> },
+          { key: "code", sortable: true, label: "Code" },
+          { key: "name", sortable: true, label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words">{row.name}</span> },
           { key: "contributionTypeId", label: "Référence du type", render: (_, row) =>
             filterType?.id === row.contributionTypeId ? referenceLabel(filterType) : row.contributionTypeId },
-          { key: "status", label: "Statut", render: (_, row) => statuses[row.status] },
-          { key: "updatedAt", label: "Dernière modification", render: (_, row) => new Intl.DateTimeFormat("fr", {
+          { key: "status", sortable: true, label: "Statut", render: (_, row) => statuses[row.status] },
+          { key: "updatedAt", sortable: true, label: "Dernière modification", render: (_, row) => new Intl.DateTimeFormat("fr", {
             dateStyle: "medium", timeStyle: "short",
           }).format(new Date(row.updatedAt)) },
           { key: "id", label: "Actions", render: (_, row) => <Link className="text-ikbs-primary underline" href={href + "/" + row.id}>
             {canManage && row.status === "DRAFT" ? "Ouvrir le brouillon" : "Consulter"}</Link> },
         ]}
+        pagingSort={{ key: query.sort as undefined | keyof ConfigurationMetadata, order: query.order ?? "asc",
+          onChange: (key) => setQuery((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
         pagination={page && { enabled: true, page: page.page, limit: page.limit, total: page.total, totalPages: page.totalPages,
           onPageChange: (page) => setQuery(value => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
           onLimitChange: (limit) => setQuery(value => ({ ...value, page: 1, limit: Math.min(limit, 100) })),

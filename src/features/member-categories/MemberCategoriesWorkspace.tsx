@@ -7,6 +7,7 @@ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import Button from "@/components/ui/Button";
 import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import Modal from "@/components/ui/modal/Modal";
+import { nextPageSort } from "@/components/ui/table/paging-sort";
 import DataTable from "@/components/ui/table/DataTable";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 import { archiveMemberCategory, getMemberCategory, listMemberCategories } from "@/lib/api/member-categories";
@@ -168,11 +169,13 @@ function Register({ org, name, canManage, membersHref }: { org: string; name: st
     {!current?.error && <DataTable<MemberCategory> data={data?.items ?? []} rowKey={(row) => row.id} loading={!current}
       emptyMessage={filters.search || filters.status ? "Aucune catégorie pour ces critères." : "Aucune catégorie enregistrée."}
       columns={[
-        { key: "code", label: "Code" },
-        { key: "name", label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words font-medium">{row.name}</span> },
+        { key: "code", sortable: true, label: "Code" },
+        { key: "name", sortable: true, label: "Libellé", render: (_, row) => <span className="block max-w-48 whitespace-normal break-words font-medium">{row.name}</span> },
         { key: "description", label: "Description", render: (_, row) => <span className="line-clamp-2 max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
-        { key: "status", label: "Statut", render: (_, row) => labels[row.status] },
+        { key: "status", sortable: true, label: "Statut", render: (_, row) => labels[row.status] },
       ]}
+      pagingSort={{ key: filters.sort as undefined | keyof MemberCategory, order: filters.order ?? "asc",
+        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
         onPageChange: (page) => setFilters((value) => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
         onLimitChange: (limit) => setFilters((value) => ({ ...value, limit: Math.min(100, limit), page: 1 })),

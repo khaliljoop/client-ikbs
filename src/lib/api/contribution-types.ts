@@ -4,8 +4,8 @@ import { apiClient } from "./client";
 const path = (org: string, id?: string) =>
   "/organizations/" + encodeURIComponent(org) + "/contribution-types" + (id ? "/" + encodeURIComponent(id) : "");
 
-export function listContributionTypes(org: string, { page, limit, search, status }: ContributionTypeFilters, signal: AbortSignal) {
-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }), ...(status && { status }) });
+export function listContributionTypes(org: string, { page, limit, search, status, sort, order }: ContributionTypeFilters, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(sort && { sort }), ...(order && { order }), ...(search && { search }), ...(status && { status }) });
   return apiClient<ContributionTypePage>(path(org) + "?" + query, { signal });
 }
 export function getContributionType(org: string, id: string, signal: AbortSignal) {

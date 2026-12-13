@@ -6,8 +6,10 @@ export function getOrganizationMenu(organizationCode: string) {
   return [
     { key: "dashboard", label: "Profil de l’organisation", href: organisationRoutes.dashboard(organizationCode),
       icon: Gauge, permissions: [organizationRead] },
-    { key: "members", label: "Liste des membres", href: organisationRoutes.members(organizationCode),
+    { key: "profile", label: "Mon profil", href: organisationRoutes.members(organizationCode) + "/me",
       icon: Users, permissions: [organizationRead], section: "Membres" },
+    { key: "members", label: "Liste des membres", href: organisationRoutes.members(organizationCode),
+      icon: Users, permissions: ["members.read", "members.write", "members.lifecycle"], section: "Membres" },
     { key: "member-categories", label: "Catégories des membres", href: organisationRoutes.memberCategories(organizationCode),
       icon: Layers, permissions: [memberCategoriesRead], section: "Membres" },
 

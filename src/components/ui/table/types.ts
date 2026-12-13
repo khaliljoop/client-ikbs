@@ -46,6 +46,8 @@ export interface DataTableProps<T> {
 
   search?: DataTableSearch<T>;
 
+  pagingSort?: { key: keyof T | undefined; order: "asc" | "desc"; onChange: (key: keyof T) => void };
+
   pagination?: DataTablePagination;
 
   actions?: DataTableActions<T>;

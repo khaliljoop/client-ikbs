@@ -39,6 +39,7 @@ export function findWorkspace(profile: SessionProfile, code: string) {
 }
 
 export function postLoginPath(profile: SessionProfile, requested: string | null) {
+  if (profile.session?.passwordChangeRequired) return "/activation-compte";
   const destination = safeReturnPath(requested);
   const global = canManageOrganizations(profile);
   const canReview = profile.globalPermissions.includes(requestReview);

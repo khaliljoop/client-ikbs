@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { listMembers, memberErrorMessage, type DirectoryMember } from "@/lib/api/members";
+import { listMemberOptions, memberErrorMessage, type DirectoryMember } from "@/lib/api/members";
 
 const limit = 10;
 const button = "rounded-lg border border-ikbs-border px-3 py-2 text-sm disabled:opacity-50";
@@ -19,7 +19,7 @@ export default function ParticipationMemberPicker({ organizationId, busy, openMe
 
   useEffect(() => {
     const request = new AbortController();
-    void listMembers(organizationId, query.page, limit, query.search, request.signal, "ACTIVE").then(
+    void listMemberOptions(organizationId, "participation", query.page, limit, query.search, request.signal, true).then(
       (value) => { if (!request.signal.aborted) setResult({ query, attempt, value }); },
       (failure) => { if (!request.signal.aborted) setResult({ query, attempt, value: memberErrorMessage(failure) }); },
     );

@@ -240,8 +240,33 @@ try {
     await verify();
     await wait("Règles vérifiées avec succès.");
     await click("Publier la cotisation");
-    await click("Confirmer");
+    let blockedRead = false;
+    let publicationCount = 0;
+    let interceptRead = true;
+    cdp.onEvent(({ method, params }) => {
+      if (method === "Network.requestWillBeSent" && params.request.method === "POST" &&
+          params.request.url.endsWith(missingUrl + "/publications")) publicationCount += 1;
+      if (method !== "Fetch.requestPaused" || !interceptRead) return;
+      if (params.request.method === "GET" && params.request.url.endsWith(missingUrl) && !blockedRead) {
+        blockedRead = true;
+        void cdp.send("Fetch.failRequest", { requestId: params.requestId, errorReason: "Failed" }).catch(() => {});
+      } else {
+        void cdp.send("Fetch.continueRequest", { requestId: params.requestId }).catch(() => {});
+      }
+    });
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" + missingUrl }] });
+    await wait("Confirmation disponible", () => evaluate(`(() => {
+      const b = [...document.querySelectorAll("button")].find(x => x.innerText.trim() === "Confirmer" && !x.disabled);
+      if (!b) return false; b.click(); b.click(); return true;
+    })()`));
     await wait("Révision 1 publiée");
+    await wait("La publication est confirmée. La fiche n’a pas pu être relue.");
+    await cdp.send("Fetch.disable");
+    interceptRead = false;
+    await click("Relire la dernière version");
+    assert.equal(publicationCount, 1);
+    verified("A-GET-DOUBLE");
+
     const old = await api("GET", missingUrl + "/revisions", undefined, 200);
     assert.deepEqual(old.items[0].paymentDeadlineRule, month);
     assert.deepEqual(old.items[0].targeting.ids, members.slice(0, 2).map(member => member.id));
@@ -265,7 +290,7 @@ try {
     await goVerify();
     await wait("Commissions affichées", async () => { const summary = await labels(); return commissions.every(item => summary.includes(item.name)); });
     verified("LIB04"); verified("LIB05");
-    const member = await api("POST", root + "/members", { joinedOn: "2024-02-29", firstName: "Mame", lastName: "Recette",
+    const member = await api("POST", root + "/members", { joinedOn: "2024-02-29", contributionStartDate: "2024-03-01", firstName: "Mame", lastName: "Recette",
       username: "mame-r1", email: "mame-r1@example.test" }, 201);
     const individual = await target(commissionDraft, { mode: "INDIVIDUAL", ids: [member.id] });
     await view(individual);
@@ -279,7 +304,7 @@ try {
     verified("LIB07");
     const missingCategoryPath = root + "/member-categories/" + members[1].id;
     cdp.onEvent(({ method, params }) => {
-      if (method !== "Fetch.requestPaused") return;
+      if (method !== "Fetch.requestPaused" || !params.request.url.endsWith(missingCategoryPath)) return;
       const body = Buffer.from(JSON.stringify({ error: "MEMBER_CATEGORY_NOT_FOUND" })).toString("base64");
       void cdp.send("Fetch.fulfillRequest", { requestId: params.requestId, responseCode: 404,
         responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }).catch(() => {});
@@ -296,6 +321,38 @@ try {
     await wait("Informations non accessibles");
     assert.doesNotMatch(await labels(), new RegExp(members[1].code));
     verified("LIB09");
+
+    await login("admin");
+    const future = await target(await store(await make("Publication différée réponse perdue"), rule,
+      { startDate: "2029-01-01", endDate: "2029-12-31",
+        pricing: { mode: "FIXED", currencyCode: "XOF", amountMinor: 2000 } }), { mode: "ALL_MEMBERS" });
+    await view(future);
+    await publishStep();
+    await verify();
+    await wait("Règles vérifiées avec succès.");
+    const endpoint = base + "/" + future.id;
+    let lostResponse = false;
+    cdp.onEvent(({ method, params }) => {
+      if (method !== "Fetch.requestPaused" || !params.request.url.endsWith(endpoint + "/publications")) return;
+      if (params.responseStatusCode === 201) {
+        lostResponse = true;
+        void cdp.send("Fetch.failRequest", { requestId: params.requestId, errorReason: "Failed" }).catch(() => {});
+      } else {
+        void cdp.send("Fetch.continueResponse", { requestId: params.requestId }).catch(() => {});
+      }
+    });
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" + endpoint + "/publications", requestStage: "Response" }] });
+    await click("Publier la cotisation");
+    await click("Confirmer");
+    await wait("Résultat de publication indéterminé");
+    assert.equal(lostResponse, true);
+    await cdp.send("Fetch.disable");
+    await click("Relire la dernière version");
+    const windowPage = await api("GET", endpoint + "/application-windows", undefined, 200);
+    assert.equal(windowPage.items.length, 1);
+    assert.equal(windowPage.items[0].applicationState, "SCHEDULED");
+    verified("A-RÉPONSE-PERDUE");
+
 
   }
   writeFileSync("r1-trace.json", JSON.stringify({ outcomes, trace }, null, 2));

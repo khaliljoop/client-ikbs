@@ -11,10 +11,12 @@ function path(organizationId: string, id?: string) {
     (id ? "/" + encodeURIComponent(id) : "");
 }
 
-export function listCommissionFunctions(organizationId: string, { page, limit, search, status }: CommissionFilters, signal: AbortSignal) {
+export function listCommissionFunctions(organizationId: string, { page, limit, search, status, sort, order }: CommissionFilters, signal: AbortSignal) {
   const query = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (search) query.set("search", search);
   if (status) query.set("status", status);
+  if (sort) query.set("sort", sort);
+  if (order) query.set("order", order);
   return apiClient<FunctionPage>(path(organizationId) + "?" + query, { signal });
 }
 

@@ -1,3 +1,4 @@
+import type { PageSort } from "../../types/paging-sort";
 import { ApiError, apiClient } from "./client";
 
 export type CommissionStatus = "ACTIVE" | "ARCHIVED";
@@ -15,7 +16,7 @@ export interface Commission {
   archivedAt: string | null;
 }
 
-export interface CommissionFilters {
+export interface CommissionFilters extends PageSort {
   page: number;
   limit: number;
   search: string;
@@ -44,6 +45,8 @@ export function listCommissions(organizationId: string, filters: CommissionFilte
   const query = new URLSearchParams({ page: String(filters.page), limit: String(filters.limit) });
   if (filters.search) query.set("search", filters.search);
   if (filters.status) query.set("status", filters.status);
+  if (filters.sort) query.set("sort", filters.sort);
+  if (filters.order) query.set("order", filters.order);
   return apiClient<CommissionPage>(path(organizationId) + "?" + query, { signal });
 }
 

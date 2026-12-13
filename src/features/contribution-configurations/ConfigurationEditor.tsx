@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import ConfirmModal from "@/components/ui/modal/ConfirmModal";
+import { ApiError } from "@/lib/api/client";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 import { archiveConfiguration, archivePublishedConfiguration, ceaseConfiguration, createConfiguration, editConfiguration,
   openRevisionDraft, publishConfiguration, readApplicationWindows, readConfiguration, reconcileConfiguration, saveDraft, saveTargeting } from "@/lib/api/contribution-configurations";
@@ -168,7 +169,7 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
     pending.current = true;
     setBusy(true);
     setError("");
-    setOutcome("");
+    if (!publishedResult || action !== "reload") setOutcome("");
     let persisted = record;
     let metadataSaved = false;
     let rulesSaved = false;
@@ -189,7 +190,7 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
         if (!targetChanged) setLocalTarget(undefined);
         setHistoryRefresh(value => value + 1);
         setStale(false);
-        setOutcome("Dernière version relue. Vérifiez les données avant de confirmer.");
+        if (!publishedResult) setOutcome("Dernière version relue. Vérifiez les données avant de confirmer.");
         return;
       }
       if (record && action !== "save" && action !== "archive" && action !== "reload") {
@@ -202,6 +203,8 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
           next = result.configuration;
           message = action === "reactivate" ? "Configuration réactivée." :
             action === "reprogram" ? "Cotisation ponctuelle reprogrammée." : "Cotisation publiée.";
+          message += " Effet le " + result.window.startDate.split("-").reverse().join("/") +
+            " · " + applicationLabels[result.applicationState] + ".";
         } else if (action === "openRevision") {
           next = await openRevisionDraft(org, record, signal);
           message = "Brouillon de révision ouvert.";
@@ -221,12 +224,14 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
         setOutcome(message);
         showToast({ type: "success", message, duration: 7000 });
         setHistoryRefresh(value => value + 1);
-        if (!next) {
+        const publication = action === "publish" || action === "reprogram" || action === "reactivate";
+        if (publication && next) setRecord(next);
+        if (!next || publication) {
           try {
             next = await readConfiguration(org, record.id, signal);
           } catch {
             if (!signal.aborted) {
-              setError("L’actualisation a réussi. La fiche n’a pas pu être relue.");
+              setError(publication ? "La publication est confirmée. La fiche n’a pas pu être relue." : "L’actualisation a réussi. La fiche n’a pas pu être relue.");
               setStale(true);
             }
             return;
@@ -307,8 +312,13 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
       showToast({ type: "success", message, duration: 7000 });
     } catch (failure) {
       if (signal.aborted) return;
-      setError(failure instanceof Error && failure.constructor === Error ? failure.message : configurationError(failure));
-      if (needsReload(failure)) setStale(true);
+      const publication = action === "publish" || action === "reprogram" || action === "reactivate";
+      const uncertain = publication && (!(failure instanceof ApiError) || (failure.status >= 500 && failure.code !== "CONTRIBUTION_PUBLICATION_INDEX_REQUIRED"));
+      const message = uncertain ? "Résultat de publication indéterminé. Relisez la dernière version avant de réessayer."
+        : failure instanceof Error && failure.constructor === Error ? failure.message : configurationError(failure);
+      setError(message);
+      if (publication) showToast({ type: "error", message, duration: 7000 });
+      if (uncertain || needsReload(failure)) setStale(true);
       if (persisted && rulesSaved) setOutcome(persisted.code + " : les règles sont enregistrées. Le ciblage reste à enregistrer.");
       else if (persisted && metadataSaved) setOutcome(persisted.code + " : les informations générales sont enregistrées. Les règles restent à enregistrer.");
     } finally {

@@ -4,8 +4,8 @@ import { apiClient } from "./client";
 const path = (org: string, id?: string) =>
   "/organizations/" + encodeURIComponent(org) + "/member-categories" + (id ? "/" + encodeURIComponent(id) : "");
 
-export function listMemberCategories(org: string, { page, limit, search, status }: MemberCategoryFilters, signal: AbortSignal) {
-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search && { search }), ...(status && { status }) });
+export function listMemberCategories(org: string, { page, limit, search, status, sort, order }: MemberCategoryFilters, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(sort && { sort }), ...(order && { order }), ...(search && { search }), ...(status && { status }) });
   return apiClient<MemberCategoryPage>(path(org) + "?" + query, { signal });
 }
 export function getMemberCategory(org: string, id: string, signal: AbortSignal) {

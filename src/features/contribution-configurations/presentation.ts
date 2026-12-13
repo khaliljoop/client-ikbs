@@ -48,6 +48,7 @@ export function deadlineCompatible(frequency: Frequency | null, rule: DeadlineRu
 }
 
 const messages: Record<string, string> = {
+  CONTRIBUTION_PUBLICATION_INDEX_REQUIRED: "Publication bloquée : un index Firestore est requis. La publication n’a pas été enregistrée.",
   CONTRIBUTION_CONFIGURATION_VERSION_CONFLICT: "Cette configuration a changé. Relisez la dernière version avant de reprendre.",
   CONTRIBUTION_CONFIGURATION_TARGET_NOT_FOUND: "Une référence de ciblage est devenue indisponible.",
   CONTRIBUTION_CONFIGURATION_TARGET_ARCHIVED: "Une référence de ciblage est archivée. Remplacez-la explicitement.",

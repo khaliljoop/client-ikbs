@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, Eye, Pencil, Power } from "lucide-react";
+import { CircleCheck, CircleMinus, PowerOff, Archive, Eye, Pencil, Power } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import Modal from "@/components/ui/modal/Modal";
+import { nextPageSort } from "@/components/ui/table/paging-sort";
 import DataTable from "@/components/ui/table/DataTable";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 import { organisationRoutes } from "@/config/routes";
@@ -86,6 +87,7 @@ function FunctionCatalogue({ organizationId, registerHref, canManage }: {
   function integrate(record: Definition, created: boolean) {
     setSnapshot((previous) => {
       if (!previous || previous.filters !== filters) return previous;
+      if (filters.sort) return undefined;
       const { page } = previous;
       const found = page.items.some((row) => row.id === record.id);
       const needle = filters.search.toLocaleLowerCase("fr");
@@ -187,11 +189,18 @@ function FunctionCatalogue({ organizationId, registerHref, canManage }: {
     {(!error || data) && <DataTable<Definition> data={data?.items ?? []} rowKey={(row) => row.id}
       loading={!data && !error} emptyMessage="Aucune fonction pour ces critères."
       columns={[
-        { key: "code", label: "Code" },
-        { key: "name", label: "Nom" },
+        { key: "code", sortable: true, label: "Code" },
+        { key: "name", sortable: true, label: "Nom" },
         { key: "description", label: "Description", render: (_, row) => <span className="block max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
-        { key: "status", label: global ? "Statut" : "Utilisation", render: (_, row) => global ? labels[row.status] : row.enabled ? "Activée" : "Non activée" },
+        { key: "status", sortable: global, label: global ? "Statut" : "Utilisation", render: (_, row) => {
+          const enabled = global ? row.status === "ACTIVE" : row.enabled;
+          const Icon = enabled ? CircleCheck : CircleMinus;
+          return <span className="inline-flex items-center gap-2"><Icon size={16} aria-hidden="true" />
+            {global ? labels[row.status] : enabled ? "Activée" : "Non activée"}</span>;
+        } },
       ]}
+      pagingSort={{ key: filters.sort as undefined | keyof Definition, order: filters.order ?? "desc",
+        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
         onPageChange: (page) => setFilters((previous) => ({ ...previous, page: Math.min(100_000, Math.max(1, page)) })),
         onLimitChange: (limit) => setFilters((previous) => ({ ...previous, limit, page: 1 })),
@@ -203,7 +212,7 @@ function FunctionCatalogue({ organizationId, registerHref, canManage }: {
         { key: "archive", label: "Archiver la fonction", icon: <Archive size={16} />, danger: true,
           hidden: !canManage || row.status !== "ACTIVE", onClick: () => { setMutationError(undefined); setArchiving(row); } },
         { key: "activation", label: row.enabled ? "Désactiver la fonction" : "Activer la fonction",
-          icon: <Power size={16} />, hidden: global || !canManage, disabled: busy, onClick: () => setChanging(row) },
+          icon: row.enabled ? <PowerOff size={16} /> : <Power size={16} />, hidden: global || !canManage, disabled: busy, onClick: () => setChanging(row) },
       ] }} />}
     {viewing && <Modal open title="Détail de la fonction" onClose={() => setViewing(undefined)}>
       <dl className="space-y-3">

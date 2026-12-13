@@ -1,3 +1,4 @@
+import type { PageSort } from "./paging-sort";
 export type ContributionTypeStatus = "ACTIVE" | "ARCHIVED";
 
 export interface ContributionTypeInput {
@@ -16,7 +17,7 @@ export interface ContributionType extends ContributionTypeInput {
   archivedAt: string | null;
 }
 
-export interface ContributionTypeFilters {
+export interface ContributionTypeFilters extends PageSort {
   page: number;
   limit: number;
   search: string;

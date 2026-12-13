@@ -1,3 +1,4 @@
+import type { PageSort } from "./paging-sort";
 export type Frequency = "DAILY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "SEMI_ANNUAL" | "ANNUAL" | "ONE_TIME";
 export type ConfigurationStatus = "DRAFT" | "ARCHIVED" | "ACTIVE" | "INACTIVE";
 export type DeadlineRule = { kind: "PERIOD_END" } | { kind: "DAYS_AFTER_EFFECTIVE_START"; days: number } |
@@ -36,7 +37,7 @@ export interface ConfigurationPage {
   total: number;
   totalPages: number;
 }
-export interface ConfigurationQuery {
+export interface ConfigurationQuery extends PageSort {
   page: number;
   limit: number;
   search?: string;

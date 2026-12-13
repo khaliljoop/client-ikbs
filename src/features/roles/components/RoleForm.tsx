@@ -23,6 +23,8 @@ const permissionLabels: Record<string, string> = {
   "members.categories.assign": "Affecter les catégories aux membres",
   "members.categories.assignments.read": "Consulter les affectations et leur historique",
 
+  "members.read": "Consulter l’annuaire des membres",
+
   "members.write": "Créer et modifier des fiches membres",
   "members.lifecycle": "Gérer les statuts et consulter les archives",
   "commissions.read": "Consulter les commissions et leurs participants",

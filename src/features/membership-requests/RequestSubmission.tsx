@@ -76,7 +76,7 @@ export default function RequestSubmission() {
       className="space-y-4 rounded-xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
       <h2 className="font-semibold">Vérifiez votre adresse e-mail</h2>
       <p className="text-sm text-ikbs-muted">Saisissez le code envoyé à <strong className="break-all">{draft.email}</strong> ou ouvrez le lien dans l’e-mail. La validation expire après 10 minutes.</p>
-      <label className="grid gap-1 text-sm font-medium">Code de vérification
+      <label className="grid gap-1 text-sm font-medium">Code de vérification <span aria-hidden="true">*</span>
         <input className={field} name="otp" inputMode="numeric" autoComplete="one-time-code"
           pattern="[0-9]{6}" minLength={6} maxLength={6} required disabled={busy} />
       </label>
@@ -93,12 +93,12 @@ export default function RequestSubmission() {
     </form> : <form method="post" className="space-y-4 rounded-xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6" onSubmit={submit}>
       <fieldset disabled={busy} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-medium">Prénom<input name="firstName" defaultValue={draft?.firstName} autoComplete="given-name" className={field} required maxLength={100} /></label>
-          <label className="grid gap-1 text-sm font-medium">Nom<input name="lastName" defaultValue={draft?.lastName} autoComplete="family-name" className={field} required maxLength={100} /></label>
+          <label className="grid gap-1 text-sm font-medium">Prénom <span aria-hidden="true">*</span><input name="firstName" defaultValue={draft?.firstName} autoComplete="given-name" className={field} required maxLength={100} /></label>
+          <label className="grid gap-1 text-sm font-medium">Nom <span aria-hidden="true">*</span><input name="lastName" defaultValue={draft?.lastName} autoComplete="family-name" className={field} required maxLength={100} /></label>
         </div>
-        <label className="grid gap-1 text-sm font-medium">Adresse e-mail<input type="email" name="email" defaultValue={draft?.email} autoComplete="email" className={field} required maxLength={254} /></label>
-        <label className="grid gap-1 text-sm font-medium">Nom de l’organisation<input name="organizationName" defaultValue={draft?.organizationName} className={field} required maxLength={255} /></label>
-        <label className="grid gap-1 text-sm font-medium">Objectif de l’organisation<textarea name="organizationObjective" defaultValue={draft?.organizationObjective} className={field} rows={5} required maxLength={2000} /></label>
+        <label className="grid gap-1 text-sm font-medium">Adresse e-mail <span aria-hidden="true">*</span><input type="email" name="email" defaultValue={draft?.email} autoComplete="email" className={field} required maxLength={254} /></label>
+        <label className="grid gap-1 text-sm font-medium">Nom de l’organisation <span aria-hidden="true">*</span><input name="organizationName" defaultValue={draft?.organizationName} className={field} required maxLength={255} /></label>
+        <label className="grid gap-1 text-sm font-medium">Objectif de l’organisation <span aria-hidden="true">*</span><textarea name="organizationObjective" defaultValue={draft?.organizationObjective} className={field} rows={5} required maxLength={2000} /></label>
         {error && <p role="alert" className="text-red-600">{error}</p>}
         <button type="submit" className="rounded-lg bg-ikbs-primary px-4 py-2 font-medium text-white disabled:opacity-50">
           {busy ? "Envoi en cours…" : "Recevoir un code par e-mail"}

@@ -148,3 +148,9 @@ test("the roles menu follows server capabilities in the selected organization", 
   assert.equal(visible("D1000004"), false);
   assert.equal(hasWorkspacePermission(["roles.assign"], [rolesManage, rolesAssign]), true);
 });
+
+
+test("a temporary session goes to password activation before any workspace", () => {
+  assert.equal(postLoginPath({ session: { passwordChangeRequired: true },
+    globalPermissions: [], organizations: [north] }, "/espace/N1234567"), "/activation-compte");
+});

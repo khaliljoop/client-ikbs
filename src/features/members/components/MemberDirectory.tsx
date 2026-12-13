@@ -3,14 +3,21 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MemberStatusActions from "./MemberStatusActions";
+import MyCommissions from "./MyCommissions";
+import OwnPasswordForm from "./OwnPasswordForm";
+import OwnContactForm from "./OwnContactForm";
+import MemberStatusHistory from "./MemberStatusHistory";
 import MemberForm from "./MemberForm";
+import ContributionStartBatch from "./ContributionStartBatch";
+import ContributionStartForm from "./ContributionStartForm";
+import MemberTemporaryPassword from "./MemberTemporaryPassword";
 import MemberInvitation from "./MemberInvitation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import DataTable from "@/components/ui/table/DataTable";
 import { organisationRoutes } from "@/config/routes";
-import { getMember, listMembers, memberErrorMessage, type DirectoryMember, type MemberDetail as MemberRecord } from "@/lib/api/members";
+import { completeMemberAdmission, memberMutationError, getMember, listMembers, memberErrorMessage, type DirectoryMember, type MemberSort, type MemberDetail as MemberRecord } from "@/lib/api/members";
 import { findWorkspace, memberCategoriesAssign, memberCategoriesRead, memberCategoryAssignmentsRead, organizationSettingsRead, rolesAssign } from "@/lib/auth/workspaces";
 
 import MemberCategoryAssignmentPanel from "@/features/member-categories/MemberCategoryAssignmentPanel";
@@ -24,31 +31,33 @@ function LoadError({ message, retry }: { message: string; retry: () => void }) {
   </div>;
 }
 
-function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref, settingsHref }: {
-  organizationId: string; href: string; canWrite: boolean; canManageStatus: boolean; rolesHref?: string; settingsHref?: string;
+function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref, settingsHref, canRegularize }: {
+  organizationId: string; href: string; canWrite: boolean; canManageStatus: boolean; rolesHref?: string; settingsHref?: string; canRegularize: boolean;
 }) {
   const [showArchives, setShowArchives] = useState(false);
   const archived = canManageStatus && showArchives;
   const [adding, setAdding] = useState(false);
+  const [regularizing, setRegularizing] = useState(false);
   const router = useRouter();
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<MemberSort>();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Awaited<ReturnType<typeof listMembers>> } |
     { key: string; error: string }>();
-  const key = JSON.stringify([search, page, limit, attempt, archived]);
+  const key = JSON.stringify([search, page, limit, attempt, archived, sort]);
   const current = result?.key === key ? result : undefined;
   const data = current && "data" in current ? current.data : undefined;
 
   useEffect(() => {
     const request = new AbortController();
-    void listMembers(organizationId, page, limit, search, request.signal, archived ? "ARCHIVED" : undefined).then(
+    void listMembers(organizationId, page, limit, search, request.signal, archived ? "ARCHIVED" : undefined, sort).then(
       (data) => { if (!request.signal.aborted) setResult({ key, data }); },
       (error) => { if (!request.signal.aborted) setResult({ key, error: memberErrorMessage(error) }); },
     );
     return () => request.abort();
-  }, [organizationId, search, page, limit, key, archived]);
+  }, [organizationId, search, page, limit, key, archived, sort]);
 
   function refreshList() {
     setPage(1);
@@ -65,9 +74,13 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
   return <section className="min-w-0 space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold">Membres</h1>
+      {canRegularize && !archived && <button type="button" className="rounded-lg border px-4 py-2"
+        onClick={() => setRegularizing(true)}>Régulariser des dates</button>}
       {canWrite && !archived && <button type="button" className="rounded-lg bg-ikbs-primary px-4 py-2 text-white"
         onClick={() => setAdding(true)}>Ajouter un membre</button>}
     </header>
+    {canRegularize && regularizing && <ContributionStartBatch organizationId={organizationId}
+      onClose={() => setRegularizing(false)} onSaved={refreshList} />}
     {canWrite && adding && <MemberForm organizationId={organizationId} settingsHref={settingsHref} onClose={() => setAdding(false)}
       onSaved={(member) => {
         setAdding(false);
@@ -93,12 +106,12 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
       ? <LoadError message={current.error} retry={() => setAttempt((value) => value + 1)} />
       : <DataTable<DirectoryMember>
           columns={[
-            { key: "firstName", label: "Nom complet", render: (_, member) =>
+            { key: "firstName", label: "Nom complet", sortable: true, render: (_, member) =>
               <Link className="font-medium text-ikbs-primary hover:underline" href={href + "/" + member.id}>
                 {member.firstName} {member.lastName}
               </Link> },
-            { key: "code", label: "Code" },
-            { key: "status", label: "Statut", render: (_, member) => statusLabels[member.status] },
+            { key: "code", label: "Code", sortable: true },
+            { key: "status", label: "Statut", sortable: true, render: (_, member) => statusLabels[member.status] },
             ...(!archived && (canManageStatus || rolesHref) ? [{
               key: "id" as const, label: "Actions", render: (_: string, member: DirectoryMember) =>
                 <div className="flex flex-wrap items-center gap-2">
@@ -110,6 +123,11 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
                 </div>,
             }] : []),
           ]}
+          pagingSort={{ key: sort?.key ?? "id", order: sort?.order ?? "asc", onChange: (key) => {
+            if (key !== "firstName" && key !== "code" && key !== "status") return;
+            setPage(1);
+            setSort(current => ({ key, order: current?.key === key && current.order === "asc" ? "desc" : "asc" }));
+          } }}
           data={data?.items ?? []} loading={!current} rowKey={(member) => member.id}
           emptyMessage={search ? "Aucun membre ne correspond à cette recherche." : "Aucun membre à afficher."}
           pagination={data && { enabled: true, page, limit, total: data.total, onPageChange: setPage,
@@ -118,11 +136,14 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
   </section>;
 }
 
-function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, categoryAccess }: {
+function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, categoryAccess, settingsHref }: {
   categoryAccess?: { canAssign: boolean; settingsHref?: string };
-  canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
+  settingsHref?: string;
+  canChangePassword: boolean; canRegularize: boolean; canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [admissionError, setAdmissionError] = useState<string>();
+  const admissionPending = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<MemberRecord | string>();
 
@@ -141,10 +162,11 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
     setAttempt((value) => value + 1);
   }
 
-  const personal = canWrite && typeof result === "object" ? result.personal : undefined;
+  const self = memberId === "me";
+  const personal = (canWrite || self) && typeof result === "object" ? result.personal : undefined;
 
   return <section className="space-y-4">
-    <Link className="font-medium text-ikbs-primary hover:underline" href={href}>Retour aux membres</Link>
+    {!self && <Link className="font-medium text-ikbs-primary hover:underline" href={href}>Retour aux membres</Link>}
     {!result ? <p role="status">Chargement de la fiche…</p>
       : typeof result === "string" ? <LoadError message={result} retry={() => {
         setResult(undefined);
@@ -165,9 +187,9 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-          {personal && result.status !== "ARCHIVED" && <button type="button" className="rounded-lg border border-ikbs-border px-4 py-2 font-medium hover:bg-ikbs-primary/5"
+          {!self && personal && result.status !== "ARCHIVED" && <button type="button" className="rounded-lg border border-ikbs-border px-4 py-2 font-medium hover:bg-ikbs-primary/5"
             onClick={() => setEditing(true)}>Modifier</button>}
-          {canInvite && personal?.email && result.status === "ACTIVE" &&
+          {canInvite && personal && result.status === "ACTIVE" &&
             <MemberInvitation key={personal.email} organizationId={organizationId} memberId={result.id} email={personal.email} />}
           {canManageStatus && <MemberStatusActions organizationId={organizationId} member={result}
             onSaved={refreshDetail} onRefresh={refreshDetail} />}
@@ -175,15 +197,21 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
         </header>
         <section className="space-y-2 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
           <h2 className="text-lg font-semibold">Informations générales</h2>
+          {personal && <p>Début des cotisations{" "}{result.contributionStart
+            ? result.contributionStart.date.split("-").reverse().join("/") + (result.contributionStart.timeZone ? "" : " · En attente de validation")
+            : "Non renseigné"}</p>}
+          {!self && canRegularize && result.status !== "ARCHIVED" && !result.contributionStart?.timeZone &&
+            <ContributionStartForm organizationId={organizationId} member={result} onSaved={setResult} />}
           <p>Date d’adhésion{" "}{result.joinedOn?.split("-").reverse().join("/") || "Non renseignée"}</p>
           {!result.joinedOn && <p className="text-sm text-ikbs-muted">La régularisation historique sera disponible ultérieurement.</p>}
         </section>
-        {personal && result.status !== "ARCHIVED" && editing && <MemberForm organizationId={organizationId} member={result}
+        {!self && personal && result.status !== "ARCHIVED" && editing && <MemberForm organizationId={organizationId} member={result}
           onClose={() => setEditing(false)} onSaved={(updated) => { setResult(updated); setEditing(false); }} />}
         {personal && <section className="space-y-4 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
           <h2 className="text-lg font-semibold">Informations personnelles</h2>
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {[
+              ["Nom d’utilisateur", personal.username],
               ["Email", personal.email],
               ["Téléphone", personal.phone],
               ["Adresse", personal.address],
@@ -193,7 +221,37 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
               <dd className="mt-1 whitespace-pre-wrap break-words">{value || "Non renseigné"}</dd>
             </div>)}
           </dl>
+          {canInvite && result.status === "ACTIVE" && <MemberTemporaryPassword key={result.id}
+            organizationId={organizationId} memberId={result.id} />}
+          {self && canChangePassword && <OwnPasswordForm />}
+          {self && result.updatedAt && <OwnContactForm organizationId={organizationId} updatedAt={result.updatedAt}
+            personal={personal} onSaved={changes => setResult({ ...result, ...changes })} />}
         </section>}
+        {self && <MyCommissions organizationId={organizationId} />}
+        {(canManageStatus || self) && <MemberStatusHistory key={result.id + ":" + attempt} organizationId={organizationId} memberId={result.id} />}
+        {self && result.canCompleteAdmission && <form className="space-y-3 rounded-2xl border border-ikbs-border p-5" onSubmit={event => {
+          event.preventDefault();
+          if (admissionPending.current) return;
+          const joinedOn = String(new FormData(event.currentTarget).get("joinedOn") ?? "");
+          setAdmissionError(undefined);
+          admissionPending.current = true;
+          void completeMemberAdmission(organizationId, joinedOn || undefined, result.admissionDeclaration?.version ?? undefined).then(setResult, error => setAdmissionError(memberMutationError(error)))
+            .finally(() => { admissionPending.current = false; });
+        }}>
+          <p>Finalisez la configuration de votre organisation pour utiliser les fonctionnalités de cotisation.</p>
+          {settingsHref && <Link className="underline" href={settingsHref}>Paramètres du calendrier</Link>}
+          {result.admissionDeclaration?.state === "PENDING"
+            ? <p>Date déclarée en attente de validation · {result.admissionDeclaration.declaredOn}</p>
+            : <>
+              {result.admissionDeclaration?.state === "CORRECTION_REQUIRED" && <p role="alert">
+                La date déclarée ({result.admissionDeclaration.declaredOn}) doit être corrigée. {result.admissionDeclaration.correctionReason === "MEMBER_ADMISSION_DATE_FUTURE"
+                  ? "Cette date est future." : "Cette journée n’existe pas dans le fuseau configuré."}
+              </p>}
+              <label className="grid gap-1">Date réelle d’adhésion <span aria-hidden="true">*</span><input type="date" name="joinedOn" required /></label>
+            </>}
+          {admissionError && <p role="alert">{admissionError}</p>}
+          <button type="submit" className="underline">{result.admissionDeclaration?.state === "PENDING" ? "Valider la date déclarée" : "Enregistrer la date d’adhésion"}</button>
+        </form>}
         {categoryAccess && <MemberCategoryAssignmentPanel org={organizationId} member={result}
           canAssign={categoryAccess.canAssign} settingsHref={categoryAccess.settingsHref} />}
       </>}
@@ -205,16 +263,18 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
   const workspace = findWorkspace(profile, code);
   if (!workspace) return <WorkspaceUnavailable kind="local" />;
   const href = organisationRoutes.members(workspace.code);
-  const key = profile.user.id + ":" + workspace.id;
+  const key = [profile.user.id, profile.session.expiresAt, workspace.id, ...[...workspace.permissions].sort()].join(":");
   const canWrite = workspace.permissions.includes("members.write");
   const canManageStatus = workspace.permissions.includes("members.lifecycle");
   const canReadAssignments = workspace.permissions.includes(memberCategoryAssignmentsRead);
   const canAssign = canReadAssignments && workspace.permissions.includes(memberCategoriesAssign) && workspace.permissions.includes(memberCategoriesRead);
   const settingsHref = workspace.permissions.includes(organizationSettingsRead) ? organisationRoutes.settings(workspace.code) : undefined;
+  const canReadDirectory = canWrite || canManageStatus || workspace.permissions.includes("members.read");
+  if (!memberId && !canReadDirectory) return <WorkspaceUnavailable kind="local" />;
   return memberId
     ? <MemberDetail key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
       categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
-      canInvite={canWrite && workspace.permissions.includes(rolesAssign)} />
+      settingsHref={settingsHref} canChangePassword={profile.session.passwordChangeAvailable === true} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} canInvite={memberId !== "me" && canWrite && workspace.permissions.includes(rolesAssign)} />
     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}
-      canManageStatus={canManageStatus} settingsHref={settingsHref} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
+      canManageStatus={canManageStatus} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} settingsHref={settingsHref} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
 }

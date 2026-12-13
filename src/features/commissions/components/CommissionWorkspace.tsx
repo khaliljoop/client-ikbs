@@ -7,6 +7,7 @@ import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import Modal from "@/components/ui/modal/Modal";
+import { nextPageSort } from "@/components/ui/table/paging-sort";
 import DataTable from "@/components/ui/table/DataTable";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 import { ApiError } from "@/lib/api/client";
@@ -132,6 +133,7 @@ function CommissionRegister({ organizationId, catalogueHref, canManage, canManag
     setSnapshot((previous) => {
       if (!previous) return previous;
       const { value, filters: scope } = previous;
+      if (scope.sort) return undefined;
       const matchesStatus = !scope.status || scope.status === saved.status;
       const needle = scope.search.toLocaleLowerCase("fr");
       const matchesSearch = !needle || [saved.code, saved.name, saved.description ?? ""]
@@ -207,17 +209,19 @@ function CommissionRegister({ organizationId, catalogueHref, canManage, canManag
     {(!error || data) && <DataTable<Commission> data={data?.items ?? []} loading={!data && !error}
       rowKey={(record) => record.id} emptyMessage="Aucune commission pour ces critères."
       columns={[
-        { key: "code", label: "Code" },
-        { key: "name", label: "Nom", render: (_, row) => <div className="grid justify-items-start gap-1">
+        { key: "code", sortable: true, label: "Code" },
+        { key: "name", sortable: true, label: "Nom", render: (_, row) => <div className="grid justify-items-start gap-1">
           <span className="whitespace-normal">{row.name}</span>
           <button type="button" className="text-sm font-medium text-ikbs-primary underline underline-offset-2"
             aria-label={"Voir les participants de " + row.name}
             onClick={() => setViewing({ id: row.id, tab: "participants" })}>Voir les participants</button>
         </div> },
         { key: "description", label: "Description", render: (_, row) => <span className="block max-w-xs whitespace-normal break-words">{row.description ?? "—"}</span> },
-        { key: "status", label: "Statut", render: (_, row) => label[row.status] },
-        { key: "createdAt", label: "Création (UTC)", render: (_, row) => date(row.createdAt) },
+        { key: "status", sortable: true, label: "Statut", render: (_, row) => label[row.status] },
+        { key: "createdAt", sortable: true, label: "Création (UTC)", render: (_, row) => date(row.createdAt) },
       ]}
+      pagingSort={{ key: filters.sort as undefined | keyof Commission, order: filters.order ?? "desc",
+        onChange: (key) => setFilters((current) => ({ ...current, ...nextPageSort(current, String(key)), page: 1 })) }}
       pagination={data && { enabled: true, page: data.page, limit: data.limit, total: data.total, totalPages: data.totalPages,
         onPageChange: (page) => setFilters((value) => ({ ...value, page: Math.min(100_000, Math.max(1, page)) })),
         onLimitChange: (limit) => setFilters((value) => ({ ...value, limit, page: 1 })),

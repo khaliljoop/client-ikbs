@@ -1,3 +1,4 @@
+import type { PageSort } from "../../types/paging-sort";
 import { ApiError, apiClient } from "./client";
 
 const base = "/membership-requests";
@@ -54,14 +55,14 @@ export function linkMembershipRequest(reference: string, code: string) {
   return apiClient<void>(base + "/claim", { method: "POST", body: JSON.stringify({ reference, code }) });
 }
 
-export function listMembershipRequests(page: number, status: RequestStatus | "", search: string, signal: AbortSignal) {
-  const query = new URLSearchParams({ page: String(page), limit: "10", ...(status && { status }), ...(search && { search }) });
+export function listMembershipRequests(page: number, status: RequestStatus | "", search: string, signal: AbortSignal, { sort, order }: PageSort = {}) {
+  const query = new URLSearchParams({ page: String(page), limit: "10", ...(sort && { sort }), ...(order && { order }), ...(status && { status }), ...(search && { search }) });
   return apiClient<{ data: MembershipRequest[]; pagination: { total: number; totalPages: number } }>(
     base + "?" + query, { signal },
   );
 }
 
-type FounderAdmission = { founderJoinedOn: string; organizationTimeZone: string };
+type FounderAdmission = { founderJoinedOn?: string; organizationTimeZone?: string };
 
 export function reviewMembershipRequest(id: string, action: "approve", admission: FounderAdmission): Promise<MembershipRequest>;
 export function reviewMembershipRequest(id: string, action: "reject", reason?: string): Promise<MembershipRequest>;

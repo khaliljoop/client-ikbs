@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import Modal from "@/components/ui/modal/Modal";
+import { nextPageSort, type PageSort } from "@/components/ui/table/paging-sort";
 import DataTable from "@/components/ui/table/DataTable";
 import { useToast } from "@/components/ui/toast/ToastProvider";
 import { listMembershipRequests, membershipRequestError, requestStatuses, retryMembershipAccessEmail, reviewMembershipRequest,
@@ -19,6 +20,7 @@ function Register() {
   const [status, setStatus] = useState<RequestStatus | "">("PENDING");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<PageSort>({ sort: "createdAt", order: "desc" });
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<MembershipRequest>();
   const [action, setAction] = useState<"approve" | "reject">();
@@ -26,7 +28,7 @@ function Register() {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const toast = useToast();
-  const key = JSON.stringify([page, status, search, revision]);
+  const key = JSON.stringify([page, status, search, sort, revision]);
   const [loaded, setLoaded] = useState<{ key: string; data: Awaited<ReturnType<typeof listMembershipRequests>> } |
     { key: string; error: string }>();
   const current = loaded?.key === key ? loaded : undefined;
@@ -34,12 +36,12 @@ function Register() {
 
   useEffect(() => {
     const request = new AbortController();
-    void listMembershipRequests(page, status, search, request.signal).then(
+    void listMembershipRequests(page, status, search, request.signal, sort).then(
       (data) => { if (!request.signal.aborted) setLoaded({ key, data }); },
       (failure) => { if (!request.signal.aborted) setLoaded({ key, error: membershipRequestError(failure) }); },
     );
     return () => request.abort();
-  }, [key, page, status, search]);
+  }, [key, page, status, search, sort]);
 
   function close() {
     if (pending.current) return;
@@ -52,14 +54,16 @@ function Register() {
     event.preventDefault();
     if (!selected || !action || pending.current) return;
     const values = new FormData(event.currentTarget);
+    const founderJoinedOn = String(values.get("founderJoinedOn") ?? "");
+    const organizationTimeZone = String(values.get("organizationTimeZone") ?? "").trim();
     pending.current = true;
     setBusy(true);
     setError(undefined);
     try {
       const updated = action === "approve"
         ? await reviewMembershipRequest(selected.id, action, {
-          founderJoinedOn: String(values.get("founderJoinedOn") ?? ""),
-          organizationTimeZone: String(values.get("organizationTimeZone") ?? "").trim(),
+          ...(founderJoinedOn && { founderJoinedOn }),
+          ...(organizationTimeZone && { organizationTimeZone }),
         })
         : await reviewMembershipRequest(selected.id, action, String(values.get("reason") ?? "").trim());
       toast.success(action === "approve"
@@ -122,13 +126,15 @@ function Register() {
       : <DataTable<MembershipRequest> data={data?.data ?? []} rowKey={({ id }) => id} loading={!current}
         emptyMessage="Aucune demande pour ces filtres."
         columns={[
-          { key: "reference", label: "Référence", render: (_, item) => <button type="button"
+          { key: "reference", sortable: true, label: "Référence", render: (_, item) => <button type="button"
             className="font-medium text-ikbs-primary hover:underline" onClick={() => { setSelected(item); setAction(undefined); setError(undefined); }}>{item.reference}</button> },
-          { key: "organizationName", label: "Organisation", render: (_, item) => <span className="whitespace-normal break-words">{item.organizationName}</span> },
-          { key: "firstName", label: "Demandeur", render: (_, item) => <span className="whitespace-normal">{item.firstName} {item.lastName}</span> },
-          { key: "status", label: "Statut", render: (_, item) => labels[item.status] },
-          { key: "createdAt", label: "Date", render: (_, item) => new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC" }).format(new Date(item.createdAt)) },
+          { key: "organizationName", sortable: true, label: "Organisation", render: (_, item) => <span className="whitespace-normal break-words">{item.organizationName}</span> },
+          { key: "firstName", sortable: true, label: "Demandeur", render: (_, item) => <span className="whitespace-normal">{item.firstName} {item.lastName}</span> },
+          { key: "status", sortable: true, label: "Statut", render: (_, item) => labels[item.status] },
+          { key: "createdAt", sortable: true, label: "Date", render: (_, item) => new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC" }).format(new Date(item.createdAt)) },
         ]}
+        pagingSort={{ key: sort.sort as keyof MembershipRequest, order: sort.order ?? "desc",
+          onChange: (key) => { setSort((current) => nextPageSort(current, String(key))); setPage(1); } }}
         pagination={data && { enabled: true, page, limit: 10, total: data.pagination.total,
           totalPages: data.pagination.totalPages, onPageChange: setPage }}
       />}
@@ -161,12 +167,12 @@ function Register() {
           {action ? <form className="space-y-3" onSubmit={review}>
             {action === "approve" ? <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
               <legend className="font-semibold">Informations d’adhésion du fondateur</legend>
-              <p className="text-sm text-ikbs-muted sm:col-span-2">Renseignez la date réelle d’adhésion confirmée par le fondateur. Cette date peut être antérieure à la création de son compte IKBS.</p>
-              <label className="grid gap-1 text-sm font-medium">Date réelle d’adhésion du fondateur
-                <input className={field} name="founderJoinedOn" type="date" required />
+              <p className="text-sm text-ikbs-muted sm:col-span-2">Renseignez les informations confirmées. Une date déclarée sans fuseau sera conservée en attente de validation.</p>
+              <label className="grid gap-1 text-sm font-medium">Date réelle d’adhésion du fondateur (facultative)
+                <input className={field} name="founderJoinedOn" type="date" />
               </label>
-              <label className="grid gap-1 text-sm font-medium">Fuseau horaire de l’organisation
-                <input className={field} name="organizationTimeZone" list="founder-time-zones" placeholder="Africa/Dakar" maxLength={100} required />
+              <label className="grid gap-1 text-sm font-medium">Fuseau horaire de l’organisation (facultatif)
+                <input className={field} name="organizationTimeZone" list="founder-time-zones" placeholder="Africa/Dakar" maxLength={100} />
                 <datalist id="founder-time-zones">{organizationTimeZones().map((zone) => <option key={zone} value={zone} />)}</datalist>
               </label>
               <p className="sm:col-span-2">Confirmer la création de l’organisation et l’accès administrateur du demandeur ?</p>

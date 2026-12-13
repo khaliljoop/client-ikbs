@@ -29,3 +29,19 @@ export function authErrorMessage(error: unknown, action: "login" | "session" | "
   return action === "logout" ? "La déconnexion a échoué. Réessayez." :
     "Impossible de joindre le service de connexion. Réessayez.";
 }
+
+
+export function replaceTemporaryPassword(password: string) {
+  return apiClient<SessionProfile>("/auth/password/temporary", {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+}
+
+
+export function changeCurrentPassword(currentPassword: string, password: string) {
+  return apiClient<SessionProfile>("/auth/password/change", {
+    method: "POST",
+    body: JSON.stringify({ currentPassword, password }),
+  });
+}

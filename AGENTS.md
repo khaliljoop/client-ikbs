@@ -7,3 +7,13 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# IKBS frontend
+
+- Next.js appelle exclusivement Fastify via les routes relatives `/api/v1`. Visibilité du menu, session et données de l’interface suivent les contrats Fastify. Ne jamais appeler Firestore ou Firebase Auth depuis un client IKBS.
+- Le profil DEV confirmé utilise <http://localhost:3000> et Fastify sur <http://127.0.0.1:18300>. Suivre [le guide](docs/IKBS-GUIDE-DEMARRAGE.md) et [les profils](docs/IKBS-ENVIRONNEMENTS.md).
+- Les suites automatisées utilisant Firebase ciblent des émulateurs jetables avec le projet `demo-ikbs-l1a`. Aucune suite d’écriture, migration, réinitialisation de compte ou invitation de test sur Firebase réel sans autorisation explicite.
+- Préserver les fichiers d’environnement et les modifications locales. Garder les secrets hors du dépôt, des traces et des captures. Une livraison prépare les preuves, les écarts et les URL réelles sans se substituer à la réception utilisateur.
+- Qualifier TypeScript, les tests, le lint applicable et le build. Réutiliser le contrat Web et Mobile de Fastify et actualiser [le registre fonctionnel](docs/IKBS-SUIVI-FONCTIONNEL.md). Aucun commit, changement de branche, push ou déploiement implicite.
+- Pour F03-B1a-3 à B1b, distinguer la qualification isolée, la disponibilité DEV et la réception humaine. Consigner les opérations restantes dans le [rapport de réception](docs/IKBS-F03-B1a3-B1b-RECEPTION.md).
+- Avant une évolution de requête Firestore, vérifier les signatures et états dans [l’inventaire des index DEV](docs/IKBS-INDEX-FIRESTORE-DEV.md). La création d’un index est une opération opérateur ciblée et autorisée séparément.

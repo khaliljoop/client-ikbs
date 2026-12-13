@@ -29,7 +29,7 @@ pids=()
 cleanup() {
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
-  rm -f fixtures.json
+  rm -f fixtures.json mail-*.json
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -58,16 +58,16 @@ listeners() {
 for pid in "${pids[@]}"; do listeners "$pid"; done
 "${clean[@]}" NODE_ENV=test IKBS_BROWSER_MODE="$mode" FIREBASE_PROJECT_ID=demo-ikbs-l1a FIRESTORE_EMULATOR_HOST=127.0.0.1:18082 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19098 AUTH_BACKEND=FIREBASE ORGANIZATION_REPOSITORY=FIREBASE MEMBERSHIP_REQUEST_REPOSITORY=FIREBASE IKBS_DEV_BOOTSTRAP_SUPER_ADMIN=0 IKBS_DEV_BOOTSTRAP_ORGANIZATION_ADMIN=0 AUTH_RATE_LIMIT_KEY="$(openssl rand -hex 32)" APP_PUBLIC_URL=http://127.0.0.1:18472 CORS_ORIGINS=http://127.0.0.1:18472,http://localhost:18472 METADATA_SERVER_DETECTION=none /usr/bin/sandbox-exec -f "$work/loopback.sb" node --import tsx fastify.ts > fastify.log 2>&1 &
 pids+=("$!")
-(cd web && exec "${clean[@]}" IKBS_API_ORIGIN=http://127.0.0.1:18471 NEXT_TELEMETRY_DISABLED=1 /usr/bin/sandbox-exec -f "$work/loopback.sb" node ./node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 18472) > web.log 2>&1 &
+(cd web && exec "${clean[@]}" NEXT_TEST_NATIVE_DIR="${IKBS_TEST_NATIVE_SWC_DIR:-}" IKBS_API_ORIGIN=http://127.0.0.1:18471 NEXT_TELEMETRY_DISABLED=1 /usr/bin/sandbox-exec -f "$work/loopback.sb" node ./node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 18472) > web.log 2>&1 &
 pids+=("$!")
 for count in {1..140}; do
-  if test -s fixtures.json && test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18472/api/v1/auth/me 2>/dev/null)" = "401"; then break; fi
+  if test -s fixtures.json && test "$(curl --max-time 2 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18472/api/v1/auth/me 2>/dev/null)" = "401"; then break; fi
   sleep .25
 done
 test -s fixtures.json
 test "$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:18471/health)" = "200"
 test "$(curl --max-time 40 -fsS -o /dev/null -w "%{http_code}" http://127.0.0.1:18472/login)" = "200"
-test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18472/api/v1/auth/me)" = "401"
+test "$(curl --max-time 2 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18472/api/v1/auth/me)" = "401"
 for pid in "${pids[@]}"; do
   if /usr/sbin/lsof -a -nP -p "$pid" -iTCP -sTCP:LISTEN | awk 'NR>1 && $9 !~ /^127\.0\.0\.1:/ {found=1} END {exit !found}'; then exit 1; fi
 done
