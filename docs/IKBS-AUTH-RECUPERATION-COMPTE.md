@@ -1,0 +1,9 @@
+# IKBS — Activation et récupération
+
+**OBS24.** Dans l’espace de l’organisation, ouvrir **Membres**, puis une fiche administrative et la section **Accès numérique**. Les actions nécessitent `members.write`, `roles.assign` et une fiche ACTIVE. Le frontend consomme le GET `/api/v1/organizations/:id/members/:memberId/account`. L’activation sans e-mail exige une réservation associée à la fiche. Une ancienne fiche sans réservation, une identité déjà activée ou un port d’activation indisponible peuvent empêcher l’affichage de l’action. La version et les droits réellement servis dans une session DEV doivent être vérifiés sur la fiche concernée.
+
+La génération utilise le POST `/api/v1/organizations/:id/members/:memberId/temporary-password`, avec confirmation du mot de passe administrateur. Le secret est éphémère et retourné une fois. La première connexion impose la session restreinte et le changement du mot de passe. Le mot de passe administrateur autorise l’opération locale prévue et ne prouve pas l’identité du titulaire.
+
+Le titulaire d’un compte activé peut passer par « Mot de passe oublié » avec son canal vérifié. Si ce canal est inaccessible ou absent, **BLOCKED** pour une récupération administrée jusqu’à validation d’une preuve de titularité et d’une autorité globale. Une administration locale ne doit pas obtenir la capacité de réinitialiser une identité globale multi-organisations. Préserver le username et les affiliations, invalider les secrets précédents et les sessions concernées, garder un audit sans secret et qualifier concurrence et notifications sur émulateurs.
+
+**Décision actuelle DEFERRED.** La récupération assistée sans canal vérifié ni preuve de titularité suffisante relève d’une mission distincte et sort de la clôture financière. L’activation initiale et la récupération par canal vérifié restent disponibles selon les conditions existantes.

@@ -93,12 +93,12 @@ export default function RequestSubmission() {
     </form> : <form method="post" className="space-y-4 rounded-xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6" onSubmit={submit}>
       <fieldset disabled={busy} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-medium">Prénom <span aria-hidden="true">*</span><input name="firstName" defaultValue={draft?.firstName} autoComplete="given-name" className={field} required maxLength={100} /></label>
-          <label className="grid gap-1 text-sm font-medium">Nom <span aria-hidden="true">*</span><input name="lastName" defaultValue={draft?.lastName} autoComplete="family-name" className={field} required maxLength={100} /></label>
+          <label className="grid gap-1 text-sm font-medium"><span>Prénom <span aria-hidden="true" className="text-red-600">*</span></span><input name="firstName" defaultValue={draft?.firstName} autoComplete="given-name" className={field} required maxLength={100} /></label>
+          <label className="grid gap-1 text-sm font-medium"><span>Nom <span aria-hidden="true" className="text-red-600">*</span></span><input name="lastName" defaultValue={draft?.lastName} autoComplete="family-name" className={field} required maxLength={100} /></label>
         </div>
-        <label className="grid gap-1 text-sm font-medium">Adresse e-mail <span aria-hidden="true">*</span><input type="email" name="email" defaultValue={draft?.email} autoComplete="email" className={field} required maxLength={254} /></label>
-        <label className="grid gap-1 text-sm font-medium">Nom de l’organisation <span aria-hidden="true">*</span><input name="organizationName" defaultValue={draft?.organizationName} className={field} required maxLength={255} /></label>
-        <label className="grid gap-1 text-sm font-medium">Objectif de l’organisation <span aria-hidden="true">*</span><textarea name="organizationObjective" defaultValue={draft?.organizationObjective} className={field} rows={5} required maxLength={2000} /></label>
+        <label className="grid gap-1 text-sm font-medium"><span>Adresse e-mail <span aria-hidden="true" className="text-red-600">*</span></span><input type="email" name="email" defaultValue={draft?.email} autoComplete="email" className={field} required maxLength={254} /></label>
+        <label className="grid gap-1 text-sm font-medium"><span>Nom de l’organisation <span aria-hidden="true" className="text-red-600">*</span></span><input name="organizationName" defaultValue={draft?.organizationName} className={field} required maxLength={255} /></label>
+        <label className="grid gap-1 text-sm font-medium"><span>Objectif de l’organisation <span aria-hidden="true" className="text-red-600">*</span></span><textarea name="organizationObjective" defaultValue={draft?.organizationObjective} className={field} rows={5} required maxLength={2000} /></label>
         {error && <p role="alert" className="text-red-600">{error}</p>}
         <button type="submit" className="rounded-lg bg-ikbs-primary px-4 py-2 font-medium text-white disabled:opacity-50">
           {busy ? "Envoi en cours…" : "Recevoir un code par e-mail"}

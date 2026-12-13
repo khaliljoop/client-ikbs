@@ -23,13 +23,14 @@ export default function OwnContactForm({ organizationId, updatedAt, personal, on
     event.preventDefault();
     if (pending.current) return;
     const values = new FormData(event.currentTarget);
+    const email = String(values.get("email") ?? "").trim();
     const phone = String(values.get("phone") ?? "").trim() || null;
     const address = String(values.get("address") ?? "").trim() || null;
     pending.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      onSaved(await updateMyMemberContact(organizationId, { expectedUpdatedAt: updatedAt, phone, address }));
+      onSaved(await updateMyMemberContact(organizationId, { expectedUpdatedAt: updatedAt, phone, address, ...(email && email !== personal.email && { email }) }));
       setOpen(false);
       toast.success("Coordonnées enregistrées.");
     } catch (failure) {
@@ -43,7 +44,11 @@ export default function OwnContactForm({ organizationId, updatedAt, personal, on
 
   if (!open) return <button type="button" className={button} onClick={() => { setError(undefined); setOpen(true); }}>Modifier mes coordonnées</button>;
 
-  return <form className="space-y-3" onSubmit={submit}>
+  return <form method="post" className="space-y-3" onSubmit={submit}>
+    <label className="grid gap-1 text-sm font-medium">Adresse e-mail de contact de cette organisation
+      <input name="email" type="email" maxLength={254} required={personal.email !== null}
+        autoComplete="email" className={field} defaultValue={personal.email ?? ""} />
+    </label>
     <label className="grid gap-1 text-sm font-medium">Téléphone
       <input name="phone" type="tel" autoComplete="tel-national" className={field} defaultValue={personal.phone ?? ""} />
     </label>

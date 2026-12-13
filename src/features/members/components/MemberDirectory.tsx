@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import MemberStatusActions from "./MemberStatusActions";
 import MyCommissions from "./MyCommissions";
+import OwnAccountEmailForm from "./OwnAccountEmailForm";
 import OwnPasswordForm from "./OwnPasswordForm";
 import OwnContactForm from "./OwnContactForm";
 import MemberStatusHistory from "./MemberStatusHistory";
@@ -107,7 +109,8 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
       : <DataTable<DirectoryMember>
           columns={[
             { key: "firstName", label: "Nom complet", sortable: true, render: (_, member) =>
-              <Link className="font-medium text-ikbs-primary hover:underline" href={href + "/" + member.id}>
+              <Link className="inline-flex items-center gap-2 font-medium text-ikbs-primary hover:underline" href={href + "/" + member.id}>
+                <UserRound size={18} aria-hidden="true" className="shrink-0" />
                 {member.firstName} {member.lastName}
               </Link> },
             { key: "code", label: "Code", sortable: true },
@@ -136,10 +139,10 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
   </section>;
 }
 
-function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, categoryAccess, settingsHref }: {
+function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, canInitializeHistory, accountEmail, categoryAccess, settingsHref }: {
   categoryAccess?: { canAssign: boolean; settingsHref?: string };
   settingsHref?: string;
-  canChangePassword: boolean; canRegularize: boolean; canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
+  canInitializeHistory: boolean; accountEmail: string | null | undefined; canChangePassword: boolean; canRegularize: boolean; canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [admissionError, setAdmissionError] = useState<string>();
@@ -176,7 +179,7 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
         <header className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
           <div className="flex min-w-0 items-center gap-4">
             <div aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-full bg-ikbs-primary/10 text-lg font-semibold text-ikbs-primary sm:size-16">
-              {Array.from(result.firstName)[0]?.toLocaleUpperCase("fr")}{Array.from(result.lastName)[0]?.toLocaleUpperCase("fr")}
+              <UserRound size={28} />
             </div>
             <div className="min-w-0 space-y-2">
               <h1 className="break-words text-xl font-bold sm:text-2xl">{result.firstName} {result.lastName}</h1>
@@ -189,8 +192,6 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
           <div className="flex flex-wrap gap-2">
           {!self && personal && result.status !== "ARCHIVED" && <button type="button" className="rounded-lg border border-ikbs-border px-4 py-2 font-medium hover:bg-ikbs-primary/5"
             onClick={() => setEditing(true)}>Modifier</button>}
-          {canInvite && personal && result.status === "ACTIVE" &&
-            <MemberInvitation key={personal.email} organizationId={organizationId} memberId={result.id} email={personal.email} />}
           {canManageStatus && <MemberStatusActions organizationId={organizationId} member={result}
             onSaved={refreshDetail} onRefresh={refreshDetail} />}
           </div>
@@ -212,7 +213,7 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             {[
               ["Nom d’utilisateur", personal.username],
-              ["Email", personal.email],
+              ["Adresse e-mail de contact de cette organisation", personal.email],
               ["Téléphone", personal.phone],
               ["Adresse", personal.address],
               ["Sexe", personal.gender === "FEMALE" ? "Femme" : personal.gender === "MALE" ? "Homme" : null],
@@ -221,14 +222,22 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
               <dd className="mt-1 whitespace-pre-wrap break-words">{value || "Non renseigné"}</dd>
             </div>)}
           </dl>
-          {canInvite && result.status === "ACTIVE" && <MemberTemporaryPassword key={result.id}
-            organizationId={organizationId} memberId={result.id} />}
+          {self && accountEmail !== undefined && <OwnAccountEmailForm email={accountEmail} />}
           {self && canChangePassword && <OwnPasswordForm />}
           {self && result.updatedAt && <OwnContactForm organizationId={organizationId} updatedAt={result.updatedAt}
             personal={personal} onSaved={changes => setResult({ ...result, ...changes })} />}
         </section>}
+        {!self && canInvite && personal && <section className="space-y-3 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
+          <h2 className="text-lg font-semibold">Accès numérique</h2>
+          <p>Nom d’utilisateur <strong>{personal.username || "Non renseigné"}</strong></p>
+          <p>Adresse de contact <strong>{personal.email || "Non renseignée"}</strong></p>
+          {result.status === "ACTIVE" ? <>
+            <MemberTemporaryPassword key={result.id} organizationId={organizationId} memberId={result.id} />
+            <MemberInvitation key={personal.email} organizationId={organizationId} memberId={result.id} email={personal.email} />
+          </> : <p className="text-sm text-ikbs-muted">Les actions d’activation nécessitent une fiche membre active.</p>}
+        </section>}
         {self && <MyCommissions organizationId={organizationId} />}
-        {(canManageStatus || self) && <MemberStatusHistory key={result.id + ":" + attempt} organizationId={organizationId} memberId={result.id} />}
+        {(canManageStatus || self) && <MemberStatusHistory key={result.id + ":" + attempt} organizationId={organizationId} memberId={result.id} canInitialize={!self && canInitializeHistory} />}
         {self && result.canCompleteAdmission && <form className="space-y-3 rounded-2xl border border-ikbs-border p-5" onSubmit={event => {
           event.preventDefault();
           if (admissionPending.current) return;
@@ -274,7 +283,7 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
   return memberId
     ? <MemberDetail key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
       categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
-      settingsHref={settingsHref} canChangePassword={profile.session.passwordChangeAvailable === true} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} canInvite={memberId !== "me" && canWrite && workspace.permissions.includes(rolesAssign)} />
+      settingsHref={settingsHref} canInitializeHistory={canManageStatus && workspace.permissions.includes("organization.settings.manage")} accountEmail={profile.user.accountEmail} canChangePassword={profile.session.passwordChangeAvailable === true} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} canInvite={memberId !== "me" && canWrite && workspace.permissions.includes(rolesAssign)} />
     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}
       canManageStatus={canManageStatus} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} settingsHref={settingsHref} rolesHref={workspace.permissions.includes(rolesAssign) ? organisationRoutes.roles(workspace.code) : undefined} />;
 }

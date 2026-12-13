@@ -53,15 +53,6 @@ export const organizationFormFields: DynamicFormField[] = [
   },
 
   {
-    type: "input",
-    name: "logoUrl",
-    label: "URL du logo",
-    inputType: "url",
-    placeholder: "https://...",
-    className: "md:col-span-2",
-  },
-
-  {
   type: "textarea",
   name: "description",
   label: "Description",
@@ -83,7 +74,6 @@ export function createEmptyOrganizationFormValues(): FormValues {
     email: "",
     phone: "",
     address: "",
-    logoUrl: "",
   };
 }
 
@@ -100,7 +90,6 @@ export function organizationToFormValues(
     email: organization.email ?? "",
     phone: organization.phone ?? "",
     address: organization.address ?? "",
-    logoUrl: organization.logoUrl ?? "",
   };
 }
 
@@ -160,12 +149,6 @@ export function organizationFormToCreateInput(
       ),
     ),
 
-    logoUrl: optionalString(
-      getStringValue(
-        values,
-        "logoUrl",
-      ),
-    ),
   };
 }
 

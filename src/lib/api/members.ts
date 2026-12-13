@@ -141,7 +141,7 @@ export function memberMutationError(error: unknown) {
   return memberErrorMessage(error);
 }
 
-export function updateMyMemberContact(id: string, values: { expectedUpdatedAt: string; phone: string | null; address: string | null }) {
+export function updateMyMemberContact(id: string, values: { expectedUpdatedAt: string; phone: string | null; address: string | null; email?: string }) {
   return apiClient<{ personal: MemberPersonalDetails; updatedAt: string }>(directoryPath(id) + "/me", {
     method: "PATCH", body: JSON.stringify(values),
   });
@@ -249,5 +249,26 @@ export function applyContributionBatch(org: string, preview: ContributionBatchPr
       items: preview.items.filter(item => item.status === "READY").map(({ memberId, expectedUpdatedAt, timeZone }) =>
         ({ memberId, expectedUpdatedAt, timeZone })),
     }),
+  });
+}
+
+interface MemberHistoryInitialization {
+  operationId: string;
+  status: MemberStatus;
+  expectedUpdatedAt: string;
+  previewAt: string;
+}
+
+const historyInitializationPath = (org: string, memberId: string) =>
+  directoryPath(org) + "/" + encodeURIComponent(memberId) + "/status-history/initialization";
+
+export function previewMemberHistoryInitialization(org: string, memberId: string) {
+  return apiClient<MemberHistoryInitialization>(historyInitializationPath(org, memberId));
+}
+
+export function initializeMemberHistory(org: string, memberId: string, preview: MemberHistoryInitialization, observation: string) {
+  const { operationId, status, expectedUpdatedAt } = preview;
+  return apiClient<{ status: MemberStatus; knownFrom: string; sequence: number }>(historyInitializationPath(org, memberId), {
+    method: "POST", body: JSON.stringify({ operationId, status, expectedUpdatedAt, confirmed: true, observation }),
   });
 }

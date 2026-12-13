@@ -27,6 +27,9 @@ export default function MemberTemporaryPassword({ organizationId, memberId }: { 
   return <section className="space-y-2">
     <p>Compte numérique {account ? labels[account.state] : "· Chargement…"}</p>
     {error && !open && <p role="alert">{error}</p>}
+    {account?.state === "ACTIVE" && <p className="text-sm text-ikbs-muted">Le titulaire peut utiliser « Mot de passe oublié » avec son adresse de récupération vérifiée.</p>}
+    {account?.state === "UNACTIVATED" && !account.canIssueTemporary && <p className="text-sm text-ikbs-muted">La réservation du nom d’utilisateur manque pour cette fiche. Le secret temporaire est indisponible.</p>}
+    {account?.state === "UNAVAILABLE" && <p className="text-sm text-ikbs-muted">Le service d’activation est indisponible.</p>}
     {account?.canIssueTemporary && <button type="button" className="rounded-lg border px-4 py-2"
       onClick={() => { setError(""); setOpen(true); }}>
       {account.state === "UNACTIVATED" ? "Générer un mot de passe temporaire" : "Régénérer le mot de passe temporaire"}
@@ -49,7 +52,7 @@ export default function MemberTemporaryPassword({ organizationId, memberId }: { 
           setIssued(await issueTemporaryPassword(organizationId, memberId, password));
           setAccount(current => current && { ...current, state: "TEMPORARY" });
         } catch (failure) {
-          setError(failure instanceof ApiError && failure.code === "INVALID_CREDENTIALS"
+          setError(failure instanceof ApiError && failure.code === "ADMIN_REAUTH_REQUIRED"
             ? "Le mot de passe administrateur est incorrect."
             : memberInvitationError(failure));
         } finally {

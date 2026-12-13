@@ -6,7 +6,7 @@
 
 Le 13 décembre 2026, l’instance Fastify active a confirmé `FIREBASE_PROJECT_ID=apiikbs`, `AUTH_BACKEND=FIRESTORE_PASSWORD`, une connexion cloud et la base Native `(default)`. Les deux identités déjà disponibles, compte de service Fastify et session opérateur Firebase CLI, ont listé zéro index composite avant intervention. La création ciblée a renvoyé 403 avec le compte de service. La session opérateur a ensuite créé le seul index autorisé par l’API Firestore v1, avec la définition du fichier backend `firestore.indexes.json`. [Méthode officielle de création ciblée](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.collectionGroups.indexes/create).
 
-| Collection | Champs ordonnés | État DEV | Usage observé |
+| Collection | Champs ordonnés | État historique avant consolidation | Usage observé |
 | --- | --- | --- | --- |
 | `publication_windows` | `configurationId ASC, sequence DESC` | READY · `CICAgOjXh4EK` | Fenêtre la plus récente avant mutation, historique des fenêtres. |
 | `publication_revisions` | `configurationId ASC, number DESC` | MANQUANT · refus gRPC 9 confirmé | Historique paginé des révisions publiées. |
@@ -52,3 +52,5 @@ Le 13 décembre 2026, la base active a confirmé `projects/apiikbs/databases/(de
 Les premières sondes ont conservé le refus gRPC 9 pendant la construction. Les six lectures ont réussi après passage à `READY`. Les deux recherches de réservation ont aussi réussi pour le type de cotisation réel, avec la borne calculée à minuit dans le fuseau du brouillon.
 
 **Relecture du brouillon PASS.** Configuration `449b1131-f88a-4664-9193-8301c0406b55` toujours en `DRAFT`, version 4, révision de travail version 4. Aucune fenêtre, révision publiée, réservation voisine ni événement associé. La relecture ne révèle ni publication partielle ni doublon. Le validateur de la configuration renvoie zéro erreur et la devise correspond. La vérification spécifique de la première publication refuse cependant la date du **13 janvier 2026**, antérieure au **13 décembre 2026** dans le calendrier de l’organisation. Le responsable devra choisir une date d’effet admissible avant sa recette. Aucune mutation de publication n’a été exécutée.
+
+Aucun index supplémentaire créé pour OBS21 à OBS26. Les signatures de TRI10 dépendent du choix du modèle de recherche et nécessitent un accord distinct avant création cloud.

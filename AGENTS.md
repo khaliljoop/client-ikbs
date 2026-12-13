@@ -17,3 +17,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Qualifier TypeScript, les tests, le lint applicable et le build. Réutiliser le contrat Web et Mobile de Fastify et actualiser [le registre fonctionnel](docs/IKBS-SUIVI-FONCTIONNEL.md). Aucun commit, changement de branche, push ou déploiement implicite.
 - Pour F03-B1a-3 à B1b, distinguer la qualification isolée, la disponibilité DEV et la réception humaine. Consigner les opérations restantes dans le [rapport de réception](docs/IKBS-F03-B1a3-B1b-RECEPTION.md).
 - Avant une évolution de requête Firestore, vérifier les signatures et états dans [l’inventaire des index DEV](docs/IKBS-INDEX-FIRESTORE-DEV.md). La création d’un index est une opération opérateur ciblée et autorisée séparément.
+
+## Qualification IKBS
+
+La modification du contact d’une fiche organisationnelle passe par Fastify. L’identité de connexion suit son propre parcours de vérification. Exécuter les tests mutatifs sur des émulateurs jetables et utiliser un transport de code synthétique.
+
+Les photos et logos passent par Fastify, avec un stockage interchangeable. Réserver les essais mutatifs aux services jetables et obtenir une autorisation distincte avant toute activation Cloud Storage DEV.
+
+Pour la clôture B1b, OBS25 et OBS26 sont reportés. Utiliser les icônes génériques et préserver la lecture des anciens logos. La récupération assistée sans canal vérifié relève d’une autre mission.

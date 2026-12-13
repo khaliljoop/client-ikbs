@@ -66,7 +66,6 @@ export default function SessionUserMenu() {
 
   if (!profile) return null;
   const fullName = profile.user.displayName;
-  const initials = fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   return (
     <div
@@ -108,11 +107,7 @@ export default function SessionUserMenu() {
             text-white
           "
         >
-          {initials || (
-            <UserRound
-              size={18}
-            />
-          )}
+          <UserRound size={18} aria-hidden="true" />
         </div>
 
         <div

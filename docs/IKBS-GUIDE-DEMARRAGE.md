@@ -57,3 +57,13 @@ Pour DEV Firestore Password, la compilation backend précède la relance ciblée
 ### Index Firestore du DEV quotidien
 
 La commande de contrôle en lecture seule est `firebase firestore:indexes --project apiikbs --database '(default)'`. Comparer le résultat à `firestore.indexes.json` côté backend et lire les états dans la console Firestore. Les changements sont des opérations opérateur ciblées. Voir [l’inventaire et la procédure](IKBS-INDEX-FIRESTORE-DEV.md).
+
+### Recette DEV des comptes membres et des dates
+
+Depuis localhost:3000, utiliser la fiche d’un membre actif et la section **Compte numérique** pour l’activation initiale. L’opérateur renseigne son propre mot de passe avant génération et voit le secret temporaire une seule fois. Le membre se connecte avec son username puis définit son mot de passe sur /activation-compte. Les mutations de cette recette restent sous responsabilité du responsable dans DEV. La qualification automatisée utilise les émulateurs jetables.
+
+Le registre propose **Régulariser des dates** aux titulaires de members.write et organization.settings.manage. Choisir jusqu’à vingt fiches, vérifier l’aperçu puis confirmer. La reprise utilise le même identifiant d’opération tant que la fenêtre reste ouverte. Les anciennes dates déjà validées sont protégées.
+
+Mon profil permet de modifier le contact de l’organisation courante. Le changement d’adresse de connexion globale suit le parcours distinct avec vérification. La recette automatisée utilise Firestore Emulator et un transport de code synthétique. [État de clôture B1b](IKBS-F03-B1a3-B1b-RECEPTION.md).
+
+Dans une fiche administrative de membre, ouvrir **Accès numérique** pour l’invitation et le secret temporaire. La disponibilité dépend des permissions, de l’état de la fiche et des capacités renvoyées par Fastify. [Activation et récupération](IKBS-AUTH-RECUPERATION-COMPTE.md).

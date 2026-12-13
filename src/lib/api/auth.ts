@@ -45,3 +45,18 @@ export function changeCurrentPassword(currentPassword: string, password: string)
     body: JSON.stringify({ currentPassword, password }),
   });
 }
+
+
+export function requestAccountEmail(email: string, password: string) {
+  return apiClient<{ challengeId: string; expiresIn: number }>("/auth/email/request", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function confirmAccountEmail(email: string, challengeId: string, code: string) {
+  return apiClient<SessionProfile>("/auth/email/confirm", {
+    method: "POST",
+    body: JSON.stringify({ email, challengeId, code }),
+  });
+}

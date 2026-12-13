@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Building2 } from "lucide-react";
 import { accessibleOrganizations, canManageOrganizations, requestReview } from "@/lib/auth/workspaces";
 import SessionUserMenu from "./SessionUserMenu";
 import { useSession } from "./SessionProvider";
@@ -30,7 +31,7 @@ export default function WorkspaceSelection() {
             <li key={organization.id}>
               <Link className="block rounded-xl border border-ikbs-border p-4 hover:border-ikbs-primary"
                 href={"/espace/" + organization.code}>
-                <span className="font-medium">{organization.name}</span>
+                <span className="inline-flex items-center gap-2 font-medium"><Building2 size={18} aria-hidden="true" />{organization.name}</span>
                 <span className="ml-2 text-sm text-ikbs-muted">{organization.code}</span>
               </Link>
             </li>

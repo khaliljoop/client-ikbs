@@ -15,3 +15,9 @@ Le frontend lit `IKBS_API_ORIGIN`. Une modification de cette valeur exige une re
 ### Réception F03-B1a-3 à B1b
 
 Pour DEV Firestore Password, la compilation backend précède la relance ciblée du service `api`. Vérifier les trois bootstraps à 0 dans le conteneur actif. Le [rapport de réception](IKBS-F03-B1a3-B1b-RECEPTION.md) consigne les contrôles et l’index de publication encore requis. Les écritures de qualification utilisent les émulateurs jetables.
+
+L’activation Firestore Password utilise IKBS_TEMPORARY_PASSWORD_MINUTES, 30 minutes par défaut et de 5 à 120 minutes. Ce paramètre ne modifie pas la durée des sessions ordinaires. Les essais d’activation et de régularisation sont mutatifs et se font uniquement sur des émulateurs jetables.
+
+Pour B1b, conserver FIRESTORE_PASSWORD en DEV et les trois bootstraps à 0. Réserver les essais mutatifs aux émulateurs jetables. La disponibilité du stockage photo DEV reste à arbitrer. [État de clôture B1b](IKBS-F03-B1a3-B1b-RECEPTION.md).
+
+OBS25 et OBS26 partagent la préparation d’un stockage privé servi par Fastify. Le nouvel inventaire DEV en lecture seule n’a listé aucun bucket. Voir [Stockage transversal des médias](IKBS-MEDIA-STORAGE.md).
