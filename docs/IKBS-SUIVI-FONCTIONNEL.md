@@ -49,3 +49,5 @@ La clôture partielle ajoute la preuve persistée de statut et de catégorie au 
 Les arbitrages OBS21 à OBS26 et leurs statuts actuels figurent dans la [grille de recette consolidée](IKBS-F03-B1a3-B1b-RECEPTION.md#arbitrages-obs21-à-obs26). Le formulaire public et la section Accès numérique ont été requalifiés dans Chrome isolé.
 
 Le responsable reporte OBS25, OBS26 et la récupération assistée sans canal vérifié. Le socle financier demeure NO-GO pour B1c + B2a. Le ciblage commission est raccordé et qualifié en lecture individuelle sur émulateur. Voir [Recentrage sur le socle financier](IKBS-F03-B1a3-B1b-RECEPTION.md#recentrage-sur-le-socle-financier).
+
+Le 14 décembre, le registre des commissions a repris le rejeu existant des transactions fermées sur Firestore Emulator. Trois exécutions ciblées valident les créations concurrentes et le lecteur historique. La revue des corrections auditées et celle de la publication historique restent bloquées.
