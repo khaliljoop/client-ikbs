@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/ui/forms/PasswordInput";
+
 import { useRef, useState } from "react";
 import Modal from "@/components/ui/modal/Modal";
 import { authErrorMessage, changeCurrentPassword } from "@/lib/api/auth";
@@ -46,18 +48,21 @@ export default function OwnPasswordForm() {
           setBusy(false);
         }
       }}>
-        <label className="block">Mot de passe actuel
-          <input className="block w-full rounded-lg border p-2" id="own-current-password" type="password"
+        <div className="block">
+          <label htmlFor="own-current-password">Mot de passe actuel</label>
+          <PasswordInput className="block w-full rounded-lg border p-2" id="own-current-password"
             autoComplete="current-password" maxLength={256} required />
-        </label>
-        <label className="block">Nouveau mot de passe
-          <input className="block w-full rounded-lg border p-2" id="own-new-password" type="password"
-            autoComplete="new-password" minLength={12} maxLength={128} required />
-        </label>
-        <label className="block">Confirmation
-          <input className="block w-full rounded-lg border p-2" id="own-password-confirmation" type="password"
-            autoComplete="new-password" minLength={12} maxLength={128} required />
-        </label>
+        </div>
+        <div className="block">
+          <label htmlFor="own-new-password">Nouveau mot de passe</label>
+          <PasswordInput className="block w-full rounded-lg border p-2" id="own-new-password"
+            autoComplete="new-password" minLength={8} maxLength={128} required />
+        </div>
+        <div className="block">
+          <label htmlFor="own-password-confirmation">Confirmation</label>
+          <PasswordInput className="block w-full rounded-lg border p-2" id="own-password-confirmation"
+            autoComplete="new-password" minLength={8} maxLength={128} required />
+        </div>
         {error && <p role="alert" className="text-red-600">{error}</p>}
         <button disabled={busy} className="rounded-lg border px-4 py-2">Changer le mot de passe</button>
       </form>

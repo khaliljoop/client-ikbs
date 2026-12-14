@@ -5,8 +5,8 @@ import Modal from "@/components/ui/modal/Modal";
 import ConfirmModal from "@/components/ui/modal/ConfirmModal";
 import { inviteMember, memberInvitationError } from "@/lib/api/members";
 
-export default function MemberInvitation({ organizationId, memberId, email }: {
-  organizationId: string; memberId: string; email: string | null;
+export default function MemberInvitation({ organizationId, memberId, email, invited, onSent }: {
+  organizationId: string; memberId: string; email: string | null; invited: boolean; onSent: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,6 +26,7 @@ export default function MemberInvitation({ organizationId, memberId, email }: {
       setStatus((await inviteMember(organizationId, memberId, emailToAdd)).status);
       if (emailToAdd) setSavedAddress(emailToAdd);
       setOpen(false);
+      onSent();
     } catch (failure) {
       setError(memberInvitationError(failure));
     } finally {
@@ -37,7 +38,7 @@ export default function MemberInvitation({ organizationId, memberId, email }: {
   return <div className="max-w-sm space-y-2">
     <button type="button" onClick={() => { setError(undefined); setOpen(true); }}
       className="rounded-lg border border-ikbs-border px-4 py-2 font-medium hover:bg-ikbs-primary/5">
-      {status ? "Renvoyer l’invitation" : "Inviter ce membre"}
+      {status || invited ? "Renvoyer l’invitation" : "Inviter ce membre"}
     </button>
     {error && (!open || recipient) ? <p role="alert" className="text-sm text-red-600">{error}</p>
       : status && <p role="status" className="text-sm text-ikbs-muted">

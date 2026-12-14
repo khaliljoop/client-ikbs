@@ -201,7 +201,9 @@ export function regularizeContributionStart(org: string, member: string, preview
 
 
 export function getMemberAccount(org: string, member: string, signal: AbortSignal) {
-  return apiClient<{ username: string; state: "UNAVAILABLE" | "UNACTIVATED" | "ACTIVE" | "TEMPORARY" | "EXPIRED"; canIssueTemporary?: boolean }>(
+  return apiClient<{ username: string; state: "UNAVAILABLE" | "UNACTIVATED" | "ACTIVE" | "TEMPORARY" | "EXPIRED"; canIssueTemporary?: boolean;
+    canInvite?: boolean; invitationPending?: boolean; recovery?: "EMAIL" | "UNAVAILABLE";
+    restriction?: "MANAGED_ACCOUNT" | "EMAIL_ACTIVATION" | "MISSING_RESERVATION" | null }>(
     directoryPath(org) + "/" + encodeURIComponent(member) + "/account", { signal });
 }
 
@@ -270,5 +272,48 @@ export function initializeMemberHistory(org: string, memberId: string, preview: 
   const { operationId, status, expectedUpdatedAt } = preview;
   return apiClient<{ status: MemberStatus; knownFrom: string; sequence: number }>(historyInitializationPath(org, memberId), {
     method: "POST", body: JSON.stringify({ operationId, status, expectedUpdatedAt, confirmed: true, observation }),
+  });
+}
+
+export interface MemberStatusCorrection {
+  operationId: string;
+  kind: "RECTIFICATION" | "ADDITION";
+  from: string;
+  to: string;
+  status: Exclude<MemberStatus, "ARCHIVED">;
+  reason: string;
+  provenance: string;
+}
+interface StatusCorrectionPreview {
+  proposed: MemberStatusCorrection;
+  original: { sequence: number; status: MemberStatus; effectiveAt: string } | null;
+  expectedUpdatedAt: string;
+  expectedVersion: number;
+  expectedSequence: number;
+  expiresAt: number;
+  token: string;
+}
+interface StatusCorrectionEntry {
+  proposed: MemberStatusCorrection;
+  original: StatusCorrectionPreview["original"];
+  version: number;
+  actor: string;
+  recordedAt: string;
+}
+const statusCorrectionPath = (org: string, memberId: string) =>
+  directoryPath(org) + "/" + encodeURIComponent(memberId) + "/status-corrections";
+
+export function readStatusCorrections(org: string, memberId: string, signal?: AbortSignal) {
+  return apiClient<{ items: StatusCorrectionEntry[] }>(statusCorrectionPath(org, memberId), { signal });
+}
+export function previewStatusCorrection(org: string, memberId: string, proposed: MemberStatusCorrection) {
+  return apiClient<StatusCorrectionPreview>(statusCorrectionPath(org, memberId) + "/preview", {
+    method: "POST", body: JSON.stringify(proposed),
+  });
+}
+export function confirmStatusCorrection(org: string, memberId: string, preview: StatusCorrectionPreview) {
+  const { proposed, expectedUpdatedAt, expectedVersion, expectedSequence, expiresAt, token } = preview;
+  return apiClient<StatusCorrectionEntry>(statusCorrectionPath(org, memberId), {
+    method: "POST", body: JSON.stringify({ proposed, expectedUpdatedAt, expectedVersion, expectedSequence, expiresAt, token, confirmed: true }),
   });
 }

@@ -108,6 +108,7 @@ export default function ConfigurationsWorkspace({ code, mode, id }: { code: stri
     canReadCommissions: workspace.permissions.includes("commissions.read"),
     canPreview: workspace.permissions.includes("contributions.configurations.targeting.preview"),
     canPublish: canManage && workspace.permissions.includes("contributions.configurations.publish"),
+    canPublishHistorically: workspace.permissions.includes("contributions.configurations.publish.historical"),
     canLifecycle: canManage && workspace.permissions.includes("contributions.configurations.lifecycle") };
   const key = [profile.user.id, profile.session.expiresAt, workspace.id, id, workspace.permissions.slice().sort().join(",")].join(":");
   return mode === "list" ? <Catalogue key={key} access={access} /> : <ConfigurationEditor key={key} id={id} access={access} />;

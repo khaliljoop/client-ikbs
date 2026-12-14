@@ -39,10 +39,10 @@ export async function apiClient<T>(
     const body: { error?: unknown; message?: unknown } | null = await response.json().catch(() => null);
     const code = typeof body?.error === "string" ? body.error : "HTTP_" + response.status;
     const message = typeof body?.message === "string" ? body.message : "Erreur API (" + response.status + ")";
-    if (typeof window !== "undefined" && response.status === 401 && !endpoint.startsWith("/auth/")) {
+    if (typeof window !== "undefined" && !options.signal?.aborted && response.status === 401 && !endpoint.startsWith("/auth/")) {
       window.dispatchEvent(new Event(SESSION_LOST_EVENT));
     }
-    if (typeof window !== "undefined" && endpoint.startsWith("/organizations") &&
+    if (typeof window !== "undefined" && !options.signal?.aborted && endpoint.startsWith("/organizations") &&
         !endpoint.startsWith("/organizations/public") && (response.status === 403 || response.status === 404)) {
       window.dispatchEvent(new Event(CAPABILITIES_CHANGED_EVENT));
     }

@@ -19,3 +19,27 @@ Pour une session complète Firestore Password, Mon profil utilise POST /api/v1/a
 L’adresse de connexion est vérifiée via POST /api/v1/auth/email/request puis POST /api/v1/auth/email/confirm. Le code expire après dix minutes. La confirmation remplace l’alias et renouvelle la session dans le même compte. La recette qualifie le transport synthétique. Aucun e-mail réel envoyé.
 
 La section **Accès numérique** de la fiche administrative regroupe les actions existantes. Voir [Activation et récupération](IKBS-AUTH-RECUPERATION-COMPTE.md) pour les cas des anciennes fiches et des identités actives ou multi-organisations.
+
+## RF01 — Capacités dans Accès numérique
+
+Fastify expose `canInvite`, `canIssueTemporary`, `invitationPending`, `recovery` et un motif générique via le GET administratif de compte. Un contact organisationnel seul laisse disponibles l’invitation et le secret temporaire. Une identité déjà préparée pour l’activation par e-mail conserve ce canal et la vérification de possession de la boîte. Lorsqu’un mot de passe permanent existe, l’invitation initiale et le secret temporaire sont indisponibles. Le titulaire utilise la récupération par e-mail lorsqu’un canal est associé. Une habilitation locale ne donne aucun droit de récupération assistée de l’identité globale. Voir [la matrice RF01](IKBS-F03-B1a3-B1b-RECEPTION.md#rf01--réception-dev-et-qualification-finale).
+
+RF02 a vérifié sur Firestore Emulator qu’un abandon après préparation transactionnelle du secret suivi d’une révocation avant reprise empêche la délivrance. Le refus ne crée ni identité, ni credential, ni octroi et conserve la réservation et les affiliations initiales.
+
+## RF03 · Politique et durées
+
+Fastify impose 8 à 128 caractères pour les nouveaux mots de passe personnels et écarte les valeurs d’une petite liste locale de mots de passe courants et les répétitions évidentes. La casse reste significative. Les empreintes existantes restent inchangées. L’exigence métier de huit caractères laisse un risque résiduel en facteur unique. Le référentiel NIST exige 15 caractères en facteur unique. [Exigences de longueur NIST](https://pages.nist.gov/800-63-4-Implementation-Resources/faqs/index.html).
+
+Les nouveaux secrets temporaires comportent deux lettres minuscules et six chiffres générés cryptographiquement. Ils expirent après 24 heures et sont consommés atomiquement avec l’ouverture de la première session. La session restreinte expire après 30 minutes, indépendamment de la durée restante du secret. Les contrôles d’identité, d’origine et de débit existants restent en place. Le faible espace des secrets courts rend le limiteur et la conservation de leur confidentialité indispensables. La durée des sessions normales et des invitations suit les contrats existants.
+
+La récupération administrative d’une identité active reste BLOCKED faute de preuve de titularité indépendante approuvée. L’activation initiale et la récupération personnelle via le canal e-mail restent séparées.
+
+### RF04-AUTH-FIX
+
+Dans **Accès numérique**, la génération et le renouvellement affichent un spinner jusqu’à la réponse Fastify. Une erreur permet de reprendre manuellement la saisie. Une réponse tardive à une ancienne requête `/auth/me` peut encore refuser l’ancienne session, sans effacer le cookie renouvelé d’une session en cours.
+
+Le parcours `/login` puis `/activation-compte` vérifie la session avec Fastify et affiche son échéance. Le secret de huit caractères est utilisable une fois dans les 24 h. La session restreinte dure 30 min à partir de la première connexion et le remplacement réussi ouvre une nouvelle session. La connexion publique conserve un message commun pour un secret incorrect, expiré ou consommé. Les messages d’activation distinguent une session absente, expirée ou révoquée et une indisponibilité technique. [Recette RF04-AUTH-FIX](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04-auth-fix--génération-et-session-dactivation)
+
+### RF04-AUTH-FIX-R1
+
+OBS31 est définitivement reçue. OBS32 reste FAIL en réception humaine DEV. La séquence candidate des journaux place deux refus du profil après un login 200. Le code des refus, l’origine Chrome et la présence du cookie doivent être corrélés avec le responsable. Les sondes DEV confirment que le 401 n’efface plus le cookie. [Diagnostic et recette assistée R1](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04-auth-fix-r1--réception-g10-et-diagnostic-dev)

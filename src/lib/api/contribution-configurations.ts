@@ -45,9 +45,9 @@ export function readTargetingPreview(org: string, id: string, signal: AbortSigna
   return apiClient<TargetingPreview>(base(org, id) + "/targeting-preview?" +
     new URLSearchParams({ limit: "20", ...(before && { before }) }), { signal });
 }
-export function publishConfiguration(org: string, record: Configuration, action: "publish" | "reprogram" | "reactivate", signal: AbortSignal) {
+export function publishConfiguration(org: string, record: Configuration, action: "publish" | "reprogram" | "reactivate", signal: AbortSignal, historical?: { confirmed: true; reason: string }) {
   return apiClient<PublicationResult>(base(org, record.id) + (action === "reactivate" ? "/reactivation" : "/publications"),
-    mutation("POST", { version: record.version, draftVersion: record.draft.draftVersion, ...(action === "reprogram" && { reprogram: true }) }, signal));
+    mutation("POST", { version: record.version, draftVersion: record.draft.draftVersion, ...(action === "reprogram" && { reprogram: true }), ...(historical && { historical }) }, signal));
 }
 export function readRevisions(org: string, id: string, signal: AbortSignal, before?: number) {
   return apiClient<PublicationHistory<PublishedRevision>>(historyPath(org, id, "revisions", before), { signal });

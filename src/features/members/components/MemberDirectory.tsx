@@ -9,11 +9,15 @@ import OwnAccountEmailForm from "./OwnAccountEmailForm";
 import OwnPasswordForm from "./OwnPasswordForm";
 import OwnContactForm from "./OwnContactForm";
 import MemberStatusHistory from "./MemberStatusHistory";
+import StatusCorrections from "./StatusCorrections";
+import MemberProofCorrections from "./MemberProofCorrections";
+import type { ProofDomain } from "@/lib/api/member-proof-corrections";
 import MemberForm from "./MemberForm";
+import IndividualContributions from "./IndividualContributions";
+import { individualContributionRead } from "@/lib/api/individual-contributions";
 import ContributionStartBatch from "./ContributionStartBatch";
 import ContributionStartForm from "./ContributionStartForm";
 import MemberTemporaryPassword from "./MemberTemporaryPassword";
-import MemberInvitation from "./MemberInvitation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
@@ -139,12 +143,15 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
   </section>;
 }
 
-function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, canInitializeHistory, accountEmail, categoryAccess, settingsHref }: {
+function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, canInitializeHistory, accountEmail, categoryAccess, settingsHref, proofDomains, canReadContributions }: {
+  proofDomains: ProofDomain[];
+  canReadContributions: boolean;
   categoryAccess?: { canAssign: boolean; settingsHref?: string };
   settingsHref?: string;
   canInitializeHistory: boolean; accountEmail: string | null | undefined; canChangePassword: boolean; canRegularize: boolean; canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<"profile" | "contributions">("profile");
   const [admissionError, setAdmissionError] = useState<string>();
   const admissionPending = useRef(false);
   const [attempt, setAttempt] = useState(0);
@@ -196,6 +203,13 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
             onSaved={refreshDetail} onRefresh={refreshDetail} />}
           </div>
         </header>
+        {canReadContributions && <nav aria-label="Sections de la fiche membre" className="flex gap-2 border-b border-ikbs-border">
+          <button type="button" aria-pressed={tab === "profile"} className="border-b-2 border-transparent px-4 py-2 aria-pressed:border-ikbs-primary aria-pressed:font-semibold" onClick={() => setTab("profile")}>Fiche membre</button>
+          <button type="button" aria-pressed={tab === "contributions"} className="border-b-2 border-transparent px-4 py-2 aria-pressed:border-ikbs-primary aria-pressed:font-semibold" onClick={() => { setEditing(false); setTab("contributions"); }}>Cotisations</button>
+        </nav>}
+        {canReadContributions && tab === "contributions"
+          ? <IndividualContributions key={result.id} org={organizationId} member={result.id} canReadCategory={Boolean(categoryAccess)} />
+          : <>
         <section className="space-y-2 rounded-2xl border border-ikbs-border bg-ikbs-card p-5 sm:p-6">
           <h2 className="text-lg font-semibold">Informations générales</h2>
           {personal && <p>Début des cotisations{" "}{result.contributionStart
@@ -231,13 +245,13 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
           <h2 className="text-lg font-semibold">Accès numérique</h2>
           <p>Nom d’utilisateur <strong>{personal.username || "Non renseigné"}</strong></p>
           <p>Adresse de contact <strong>{personal.email || "Non renseignée"}</strong></p>
-          {result.status === "ACTIVE" ? <>
-            <MemberTemporaryPassword key={result.id} organizationId={organizationId} memberId={result.id} />
-            <MemberInvitation key={personal.email} organizationId={organizationId} memberId={result.id} email={personal.email} />
-          </> : <p className="text-sm text-ikbs-muted">Les actions d’activation nécessitent une fiche membre active.</p>}
+          {result.status === "ACTIVE" ? <MemberTemporaryPassword key={result.id} organizationId={organizationId}
+            memberId={result.id} email={personal.email} /> : <p className="text-sm text-ikbs-muted">Les actions d’activation nécessitent une fiche membre active.</p>}
         </section>}
         {self && <MyCommissions organizationId={organizationId} />}
         {(canManageStatus || self) && <MemberStatusHistory key={result.id + ":" + attempt} organizationId={organizationId} memberId={result.id} canInitialize={!self && canInitializeHistory} />}
+        {!self && !!proofDomains.length && <MemberProofCorrections org={organizationId} member={result.id} domains={proofDomains} />}
+        {!self && canInitializeHistory && <StatusCorrections key={result.id} organizationId={organizationId} memberId={result.id} />}
         {self && result.canCompleteAdmission && <form className="space-y-3 rounded-2xl border border-ikbs-border p-5" onSubmit={event => {
           event.preventDefault();
           if (admissionPending.current) return;
@@ -263,6 +277,7 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
         </form>}
         {categoryAccess && <MemberCategoryAssignmentPanel org={organizationId} member={result}
           canAssign={categoryAccess.canAssign} settingsHref={categoryAccess.settingsHref} />}
+        </>}
       </>}
   </section>;
 }
@@ -278,10 +293,16 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
   const canReadAssignments = workspace.permissions.includes(memberCategoryAssignmentsRead);
   const canAssign = canReadAssignments && workspace.permissions.includes(memberCategoriesAssign) && workspace.permissions.includes(memberCategoriesRead);
   const settingsHref = workspace.permissions.includes(organizationSettingsRead) ? organisationRoutes.settings(workspace.code) : undefined;
+  const proofDomains: ProofDomain[] = [];
+  if (workspace.permissions.includes("members.history.correct")) {
+    if (canWrite && workspace.permissions.includes("organization.settings.manage")) proofDomains.push("admission");
+    if (canAssign) proofDomains.push("category");
+    if (workspace.permissions.includes("commissions.members.manage") && workspace.permissions.includes("commissions.read")) proofDomains.push("commission");
+  }
   const canReadDirectory = canWrite || canManageStatus || workspace.permissions.includes("members.read");
   if (!memberId && !canReadDirectory) return <WorkspaceUnavailable kind="local" />;
   return memberId
-    ? <MemberDetail key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
+    ? <MemberDetail canReadContributions={memberId !== "me" && canReadDirectory && workspace.permissions.includes(individualContributionRead)} proofDomains={proofDomains} key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
       categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
       settingsHref={settingsHref} canInitializeHistory={canManageStatus && workspace.permissions.includes("organization.settings.manage")} accountEmail={profile.user.accountEmail} canChangePassword={profile.session.passwordChangeAvailable === true} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} canInvite={memberId !== "me" && canWrite && workspace.permissions.includes(rolesAssign)} />
     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}

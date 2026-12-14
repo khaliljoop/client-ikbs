@@ -25,3 +25,7 @@ La modification du contact d’une fiche organisationnelle passe par Fastify. L�
 Les photos et logos passent par Fastify, avec un stockage interchangeable. Réserver les essais mutatifs aux services jetables et obtenir une autorisation distincte avant toute activation Cloud Storage DEV.
 
 Pour la clôture B1b, OBS25 et OBS26 sont reportés. Utiliser les icônes génériques et préserver la lecture des anciens logos. La récupération assistée sans canal vérifié relève d’une autre mission.
+
+L’interface de publication suit le mode déterminé par Fastify. Pour les corrections de statut, utiliser l’aperçu signé et le contrat de confirmation Fastify. Réserver toute recette automatisée avec écritures à des émulateurs jetables.
+
+La politique de définition des mots de passe et les durées d’activation proviennent de Fastify. Réutiliser PasswordInput pour les formulaires de mots de passe. Les corrections historiques sont validées et projetées exclusivement côté serveur.

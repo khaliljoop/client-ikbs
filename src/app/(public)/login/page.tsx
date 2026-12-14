@@ -3,14 +3,13 @@
 import {
   ArrowLeft,
   Building2,
-  Eye,
-  EyeOff,
-  LockKeyhole,
   Mail,
 } from "lucide-react";
 import Link from "next/link";
+import PasswordInput from "@/components/ui/forms/PasswordInput";
 import {
   FormEvent,
+  useRef,
   useState,
 } from "react";
 
@@ -29,11 +28,12 @@ export default function LoginPage() {
     useState("");
 
   const [loading, setLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const pending = useRef(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (loading) return;
+    if (pending.current) return;
+    pending.current = true;
     setError("");
     setLoading(true);
     try {
@@ -43,6 +43,7 @@ export default function LoginPage() {
       window.location.replace(postLoginPath(profile, redirect));
     } catch (error) {
       setError(authErrorMessage(error, "login"));
+      pending.current = false;
       setLoading(false);
     }
   };
@@ -165,6 +166,7 @@ export default function LoginPage() {
             {/* ========================= */}
 
             <form
+              method="post"
               onSubmit={handleSubmit}
               className="mt-8 space-y-5"
             >
@@ -276,122 +278,9 @@ export default function LoginPage() {
                     </Link>
                 </div>
 
-                <div className="relative">
-                    {/* Icône cadenas */}
-
-                    <LockKeyhole
-                    size={18}
-                    aria-hidden="true"
-                    className="
-                        pointer-events-none
-                        absolute
-                        left-3
-                        top-1/2
-                        -translate-y-1/2
-                        text-ikbs-muted
-                    "
-                    />
-
-                    <input
-                    id="password"
-                    name="password"
-                    type={
-                        showPassword
-                        ? "text"
-                        : "password"
-                    }
-                    autoComplete="current-password"
-                    placeholder="Votre mot de passe"
-                    value={password}
-                    onChange={(event) =>
-                        setPassword(
-                        event.target.value,
-                        )
-                    }
-                    disabled={loading}
-                    required
-                    className="
-                        h-11
-                        w-full
-                        rounded-xl
-                        border
-                        border-ikbs-border
-                        bg-background
-                        pl-10
-                        pr-11
-                        text-sm
-                        text-foreground
-                        outline-none
-                        transition
-                        placeholder:text-ikbs-muted
-
-                        focus:border-ikbs-primary
-                        focus:ring-2
-                        focus:ring-ikbs-primary/20
-
-                        disabled:cursor-not-allowed
-                        disabled:opacity-60
-                    "
-                    />
-
-                    {/* Afficher / masquer */}
-
-                    <button
-                    type="button"
-                    onClick={() =>
-                        setShowPassword(
-                        (current) => !current,
-                        )
-                    }
-                    disabled={loading}
-                    aria-label={
-                        showPassword
-                        ? "Masquer le mot de passe"
-                        : "Afficher le mot de passe"
-                    }
-                    title={
-                        showPassword
-                        ? "Masquer le mot de passe"
-                        : "Afficher le mot de passe"
-                    }
-                    className="
-                        absolute
-                        right-2
-                        top-1/2
-                        flex
-                        h-8
-                        w-8
-                        -translate-y-1/2
-                        items-center
-                        justify-center
-                        rounded-lg
-                        text-ikbs-muted
-                        transition
-
-                        hover:bg-ikbs-primary/10
-                        hover:text-ikbs-primary
-
-                        focus:outline-none
-                        focus:ring-2
-                        focus:ring-ikbs-primary/20
-
-                        disabled:cursor-not-allowed
-                        disabled:opacity-50
-                    "
-                    >
-                    {showPassword ? (
-                        <EyeOff
-                        size={18}
-                        aria-hidden="true"
-                        />
-                    ) : (
-                        <Eye
-                        size={18}
-                        aria-hidden="true"
-                        />
-                    )}
-                    </button>
-                </div>
+                <PasswordInput id="password" name="password" autoComplete="current-password"
+                  placeholder="Votre mot de passe" value={password} onChange={event => setPassword(event.target.value)}
+                  disabled={loading} required className="h-11 w-full rounded-xl border border-ikbs-border bg-background pl-3 text-sm text-foreground" />
                 </div>
 
               {/* ========================= */}

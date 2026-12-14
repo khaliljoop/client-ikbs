@@ -51,3 +51,24 @@ Les arbitrages OBS21 à OBS26 et leurs statuts actuels figurent dans la [grille 
 Le responsable reporte OBS25, OBS26 et la récupération assistée sans canal vérifié. Le socle financier demeure NO-GO pour B1c + B2a. Le ciblage commission est raccordé et qualifié en lecture individuelle sur émulateur. Voir [Recentrage sur le socle financier](IKBS-F03-B1a3-B1b-RECEPTION.md#recentrage-sur-le-socle-financier).
 
 Le 14 décembre, le registre des commissions a repris le rejeu existant des transactions fermées sur Firestore Emulator. Trois exécutions ciblées valident les créations concurrentes et le lecteur historique. La revue des corrections auditées et celle de la publication historique restent bloquées.
+
+AT01 et AT02 sont intégrés aux sources actives. Les parcours Chrome isolés vérifient une première publication historique et une rectification de statut avec relecture de l’audit. La clôture complète demeure NO-GO en raison de HIS05, HIS08, SEC08 et DT-R3-02. Voir [la grille de réception](IKBS-F03-B1a3-B1b-RECEPTION.md#autorisations-techniques-at01-et-at02).
+
+RF01 a corrigé l’action d’invitation initiale affichée sur un compte permanent. Les capacités corrigées ont été relues après intégration sur la fiche DEV autorisée. La réception humaine de la correction demeure ouverte. Voir [RF01](IKBS-F03-B1a3-B1b-RECEPTION.md#rf01--réception-dev-et-qualification-finale).
+
+RF02 a qualifié le rejeu après révocation AUTH-R11 et les interleavings ciblés de lecture B1b et d’archivage. L’extension AT03 attend la validation de CH01 à CH16. Voir [la matrice RF02](IKBS-F03-B1a3-B1b-RECEPTION.md#rf02--clôture-du-socle-historique).
+
+RF03 livre la politique de mots de passe et les trois domaines AT03. La récupération assistée sans preuve indépendante reste bloquée. Les décisions registre et génération demeurent séparées. Voir [l’état de développement](IKBS-ETAT-DEVELOPPEMENT.md) et [la réception détaillée](IKBS-F03-B1a3-B1b-RECEPTION.md#rf03--auth-et-corrections-historiques).
+
+
+### F03-B1b-RF04
+
+Qualification du socle de consultation théorique B1b sur émulateurs jetables. Rectifications AT03 testées avec conservation des faits sources, respect des fenêtres, changements de statut et d’affectation, refus inter-organisations et révocations avant reprise. Chrome couvre le retour tardif du journal AT03 lors d’un changement de fiche, d’espace ou de session. La réception humaine des rectifications reste ouverte. La génération demeure NO-GO avec DT-R3-02. OBS27 reste reportée indépendamment. Voir les [résultats et la décision RF04](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04--qualification-ciblée-at03).
+
+### RF04-AUTH-FIX
+
+OBS31 ajoute le retour de chargement et prévient la double génération. OBS32 corrige la suppression du nouveau cookie par le 401 retardé d’une ancienne requête. Le délai d’activation est affiché et les contrôles Fastify continuent de refuser les actions métier d’une session restreinte. G10 attend la réception humaine. [Résultats RF04-AUTH-FIX](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04-auth-fix--génération-et-session-dactivation)
+
+### RF04-AUTH-FIX-R1
+
+OBS31 PASS définitif. OBS32 FAIL en réception humaine DEV et diagnostic assisté en attente. OBS33 clôturée. G10-01 à G10-04 reçus et G01 à G10 PASS pour le registre individuel. F03-B1c + B2a GO recommandé, en attente d’autorisation de démarrage. Génération financière NO-GO au titre de DT-R3-02. DT-R3-01 et le report d’OBS27 restent suivis. [Réception G10 et diagnostic DEV](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04-auth-fix-r1--réception-g10-et-diagnostic-dev)

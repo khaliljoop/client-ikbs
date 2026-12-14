@@ -15,8 +15,8 @@ execFileSync(process.execPath, [
   "src/lib/api/auth.ts", "src/lib/auth/redirect.ts", "src/lib/auth/session-cookie.ts", "src/lib/auth/workspaces.ts",
 ]);
 
-const { login, getSession, logout } = require(join(compiled, "lib/api/auth.js"));
-const { ApiError } = require(join(compiled, "lib/api/client.js"));
+const { authErrorMessage, login, getSession, logout } = require(join(compiled, "lib/api/auth.js"));
+const { ApiError, apiClient, SESSION_LOST_EVENT } = require(join(compiled, "lib/api/client.js"));
 const { safeReturnPath, loginPath } = require(join(compiled, "lib/auth/redirect.js"));
 const { sessionCookieHeader } = require(join(compiled, "lib/auth/session-cookie.js"));
 
@@ -69,6 +69,37 @@ test("me keeps expiration distinct from server failure, logout accepts an empty 
   } finally {
     fetch.mock.restore();
   }
+});
+
+test("a 401 from an abandoned registry request cannot expire the newly displayed context", async () => {
+  const controller = new AbortController();
+  const browser = new EventTarget();
+  let notifications = 0;
+  browser.addEventListener(SESSION_LOST_EVENT, () => { notifications++; });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: browser });
+  const fetchMock = mock.method(globalThis, "fetch", async () => {
+    controller.abort();
+    return Response.json({ error: "SESSION_EXPIRED" }, { status: 401 });
+  });
+  try {
+    await assert.rejects(apiClient("/organizations/fixture/members/member/contributions/summary",
+      { signal: controller.signal }), { status: 401, code: "SESSION_EXPIRED" });
+    assert.equal(notifications, 0);
+  } finally {
+    fetchMock.mock.restore();
+    delete globalThis.window;
+  }
+});
+
+test("activation distinguishes missing, expired and revoked sessions without exposing credential state at login", () => {
+  const message = (status, code) => authErrorMessage(new ApiError(status, code, "internal"), "activation");
+  assert.match(message(401, "SESSION_REQUIRED"), /introuvable/);
+  assert.match(message(401, "SESSION_EXPIRED"), /expiré/);
+  assert.match(message(401, "SESSION_REVOKED"), /révoquée/);
+  assert.match(message(403, "PASSWORD_CHANGE_REQUIRED"), /mot de passe personnel/);
+  assert.match(message(503, "AUTH_UNAVAILABLE"), /indisponible/);
+  assert.match(authErrorMessage(new ApiError(401, "INVALID_CREDENTIALS", "internal"), "login"),
+    /incorrect.*expiré ou déjà utilisé/);
 });
 
 test("server cookie headers are isolated per call and never forwarded on a redirect", async () => {

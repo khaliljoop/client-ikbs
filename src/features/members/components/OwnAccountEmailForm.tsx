@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/ui/forms/PasswordInput";
+
 import { useRef, useState } from "react";
 import Modal from "@/components/ui/modal/Modal";
 import { authErrorMessage, confirmAccountEmail, requestAccountEmail } from "@/lib/api/auth";
@@ -65,10 +67,11 @@ export default function OwnAccountEmailForm({ email }: { email: string | null })
           <label className="block">Nouvelle adresse e-mail
             <input id="account-email-new" className="block w-full rounded-lg border p-2" type="email" required maxLength={254} />
           </label>
-          <label className="block">Mot de passe actuel
-            <input id="account-email-password" className="block w-full rounded-lg border p-2" type="password"
+          <div className="block">
+          <label htmlFor="account-email-password">Mot de passe actuel</label>
+          <PasswordInput id="account-email-password" className="block w-full rounded-lg border p-2"
               autoComplete="current-password" required maxLength={256} />
-          </label>
+        </div>
         </>}
         {error && <p role="alert" className="text-red-600">{error}</p>}
         <button disabled={busy} className="rounded-lg border px-4 py-2">{proposal ? "Vérifier le code" : "Envoyer le code"}</button>

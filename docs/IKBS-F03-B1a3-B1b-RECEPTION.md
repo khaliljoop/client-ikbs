@@ -236,7 +236,7 @@ Remarques globales à renseigner lors de la réception. B1c et B2a restent hors 
 | --- | --- | --- | --- | --- |
 | OBS21 Astérisques | Libellés en ligne avec marque rouge dans le formulaire public | Chrome 390 px et 1280 px PASS | Formulaire relu par HTTP, cinq marques présentes | NOT_VERIFIED |
 | OBS22 Username fondateur | Génération et réservation communes déjà présentes avec FIRESTORE_PASSWORD | Approbation, e-mail synthétique et fiche concordants, login par alias en majuscules et suffixe distinct du membre homonyme PASS sur émulateur. Connexion fondateur par username dans Chrome PASS. Concurrence exhaustive ouverte. | Code existant | NOT_VERIFIED |
-| OBS23 Publication historique | BLOCKED · écriture backend refusée par la revue automatique | Règles cible et recette documentées | Règle de publication précédente | NOT_VERIFIED |
+| OBS23 Publication historique | Livré après acceptation AT01 | Voir qualification AT01 ci-dessous | Intégré | NOT_VERIFIED |
 | OBS24 Accès numérique | Section administrative dédiée et motifs d’indisponibilité. Activation existante préservée. Récupération sans canal vérifié ouverte. | Activation sans e-mail, secret temporaire, session restreinte et remplacement obligatoire Chrome PASS | Route de capacité HTTP 401 sans session. Droits effectifs et fiche du responsable à qualifier. | NOT_VERIFIED |
 | OBS25 Photo | DEFERRED par décision humaine. Avatar générique. | TypeScript et lint ciblé | Pas de téléversement prévu pour B1b | NOT_VERIFIED |
 | OBS26 Logo | DEFERRED par décision humaine. La saisie d’URL est retirée. | TypeScript et lint ciblé | Les anciennes URL restent lisibles | NOT_VERIFIED |
@@ -269,7 +269,7 @@ Chrome · le parcours fondateur a approuvé via HTTP depuis le navigateur, lu le
 
 ## Recentrage sur le socle financier
 
-**NO-GO pour B1c + B2a.** Les dépendances critiques sont la publication historique OBS23, les corrections historiques auditées et la qualification transactionnelle complète HIS05, HIS08 et SEC08. DT-R3-02 reste bloquante avant toute génération. La photo, le logo téléversé et la récupération assistée sans canal vérifié sont **DEFERRED** et sortent des critères de clôture. OBS21 et OBS22 conservent leur réception humaine ouverte. La section Accès numérique et ses protections existantes sont préservées.
+**Décision prise avant AT01 et AT02.** Le NO-GO s’appuyait alors sur OBS23, les corrections historiques et la qualification transactionnelle incomplète. DT-R3-02 reste bloquante avant toute génération. La photo, le logo téléversé et la récupération assistée sans canal vérifié sont **DEFERRED** et sortent des critères de clôture. OBS21 et OBS22 conservent leur réception humaine ouverte. La section Accès numérique et ses protections existantes sont préservées.
 
 La commande officielle `exec_command` demandant `sandbox_permissions=require_escalated` a soumis le périmètre PUB-H01 à PUB-H10. Motif exact du nouveau refus automatique. « La commande réintroduit une capacité de publication historique avec une nouvelle permission, malgré le risque financier; l’autorisation utilisateur explicite pour modifier ce périmètre reste absente des éléments fiables visibles. » L’arbitrage métier est acquis. L’action attendue est de faire reconnaître l’autorisation technique du périmètre exact par la voie officielle de revue. Aucune publication DEV effectuée.
 
@@ -294,7 +294,7 @@ Après GO explicite, B1c + B2a devront d’abord définir le contrat Fastify du 
 - Firestore ciblé. Le rejeu enrichi confirme qu’une participation ouverte pendant la suspension n’est pas effective, qu’elle redevient effective après réactivation, qu’un changement de preuve juste avant l’unité de travail est observé et qu’une session révoquée à la même frontière reçoit 401. Ces scénarios laissent ouverts le rollback d’une correction auditée et la preuve complète des interleavings pendant une transaction.
 - DEV. Relance du seul service Fastify avec `apiikbs`, `FIRESTORE_PASSWORD` et trois bootstraps effectifs à 0. Santé 200 après démarrage, annuaire public via Next.js 200, éligibilité anonyme 401. L’onglet DEV existant a répondu 401 sur la session. Capacités d’activation et performance privée non vérifiées en DEV. Aucune nouvelle session créée.
 
-### Suite de qualification du 14 décembre 2026
+### Suite de qualification du 14 décembre 2026 avant AT01 et AT02
 
 La série Firestore complète après raccordement des commissions donne **398 réussites sur 400**. Elle conserve l’échec historique du dry-run CLI. Son second échec concerne la création concurrente de deux commissions. Le journal Fastify montre un HTTP 500 sur `3 INVALID_ARGUMENT: Transaction is invalid or closed.` pour une demande et un HTTP 201 pour l’autre. Un rejeu isolé de la suite registre est passé, 2/2. Les séries antérieures 394/399 et 398/399 restent dans l’historique.
 
@@ -305,3 +305,352 @@ La revue officielle a refusé l’écriture du lot indépendant de correction au
 Les trois séries ciblées après le correctif donnent 2/2 chacune. Elles vérifient les créations concurrentes avec deux codes distincts, le refus inter-organisations et les preuves de participation avec changement juste avant la transaction et révocation de session. Deux tests unitaires supplémentaires démontrent un plafond de deux rejeux, la propagation d’une autre erreur et l’absence de rejeu hors émulateur. Les suites mémoire et ciblée sont consignées séparément. 335 réussites et 25 ignorés pour la suite mémoire, puis 2 réussites pour les nouvelles assertions. TypeScript, lint et build backend réussis. Ce correctif est spécifique à l’émulateur. La nouvelle compilation ne nécessite aucune relance du conteneur DEV qui utilise Firebase réel.
 
 **Dernière suite cumulative après correctif** · 399 réussites sur 400, dont les deux tests du registre des commissions. Le seul échec est le dry-run CLI, toujours refusé sous confinement. Les deux tests unitaires ajoutés ensuite ont passé leur exécution ciblée séparée. Les ports Firestore et Auth de qualification sont libres après arrêt. Le verdict de clôture demeure NO-GO.
+
+## Autorisations techniques AT01 et AT02
+
+La procédure officielle de revue a accepté les deux écritures backend séparément. Les mutations de qualification sont restées sur des émulateurs jetables. La mission demeure **NO-GO pour B1c + B2a** tant que la qualification complète des corrections historiques et des invariants transactionnels reste ouverte. DT-R3-02 reste bloquante avant génération financière.
+
+| Périmètre | Implémentation | Qualification technique | DEV | Réception humaine |
+| --- | --- | --- | --- | --- |
+| AT01 et publication historique | Première fenêtre historique, motif, confirmation, autorisation dédiée non attribuée par défaut, audit et instant serveur | PASS HTTP isolé et Chrome pour la période entièrement passée et les scénarios ciblés. Sept périodicités, chevauchement, retrait d’habilitation et double confirmation couverts. Perte de réponse après commit historique à requalifier spécifiquement. | Sources actives | NOT_VERIFIED |
+| AT02 et corrections | Aperçu signé et expirant, confirmation transactionnelle, journal versionné et idempotent pour les statuts | PASS HTTP isolé et Chrome pour la rectification d’un intervalle clos. Ajout de preuve avant observation, refus du dépassement de sa frontière et conservation du journal original qualifiés par un rejeu ciblé séparé. Le périmètre livré concerne le statut, les autres journaux sont lus via leurs mécanismes existants. | Sources actives | NOT_VERIFIED |
+| Preuves de commission | Intégrées à la référence UTC | Tests Firestore de retrait, réintégration, suspension et contradiction conservés | Intégré | NOT_VERIFIED |
+| B1b | Prise en compte du journal de corrections de statut | Tests ciblés avec changement de décision et fait original conservé. Qualification exhaustive ouverte. | Sources actives | NOT_VERIFIED |
+| HIS05 | Lectures bornées, preuve de référence et contrôle de version | Partiel. Frontières, chevauchements et interleavings ciblés couverts. | — | NOT_VERIFIED |
+| HIS08 | Confirmation et audit transactionnels | Partiel. Rejeu concurrent de la même correction, rollback injecté et relecture des faits réussis. Corriger deux preuves concurrentes différentes et qualifier les autres interleavings. | — | NOT_VERIFIED |
+| SEC08 | Fastify contrôle droits, session, portée et l’aperçu signé | Partiel. Refus sans l’un des deux droits, organisation étrangère, révocation avant l’unité de travail et modification du contenu signé vérifiés. Fenêtres de révocation pendant la transaction et réponses retardées à compléter. | — | NOT_VERIFIED |
+| DT-R3-01 | CLI et garde existants | Réserve historique, refus de `ps` sous confinement | — | — |
+| DT-R3-02 | Rejeu borné limité à Firestore Emulator | Réserve ouverte avant génération | — | — |
+| TRI10 | Recherche existante conservée | Optimisation générale reportée, hors condition de clôture | — | — |
+
+### Grille de recette humaine
+
+| Contrôle | Chemin | Préconditions et permissions | Action et résultat attendu | Verdict | Remarque |
+| --- | --- | --- | --- | --- | --- |
+| Publication historique | `/espace/[organizationCode]/cotisations/configurations/[configurationId]` → **Publication** | Premier brouillon avec début passé. Droits ordinaires de publication et `contributions.configurations.publish.historical` explicitement octroyé | Vérifier les règles, saisir le motif, cocher et confirmer. Comparer les bornes, l’instant de publication et l’état d’application dans l’historique. | NOT_VERIFIED | |
+| Rectification de statut | `/espace/[organizationCode]/membres/[memberId]` → **Corrections historiques de statut** | Fait original sur intervalle clos. `members.lifecycle` et `organization.settings.manage` | Prévisualiser un intervalle UTC borné, saisir la référence de la preuve, confirmer, relire le journal de correction et le journal original. | NOT_VERIFIED | |
+| Ajout de preuve | Même écran, **Ajouter une preuve manquante** | Fiche ancienne avec observation initiale, preuve antérieure explicite et mêmes permissions | Saisir une période terminée au plus tard à l’observation. Vérifier la provenance et l’absence de modification du journal original. | NOT_VERIFIED | |
+| Éligibilité | GET privé décrit dans le contrat B1b | Configuration publiée et `members.read`, `contributions.configurations.read`, `contributions.configurations.targeting.preview` | Comparer l’état aux bornes d’une période avec et sans couverture ou correction de statut. | NOT_VERIFIED | |
+
+Remarques globales à renseigner lors de la réception. OBS25, OBS26 et la récupération assistée restent reportées. Aucun registre individuel ni encaissement n’est ouvert.
+
+### Résultats cumulatifs et disponibilité
+
+- Mémoire backend · 340 réussites, 25 ignorés avec le lanceur mémoire.
+- Firestore Emulator · 404 réussites sur 405. L’unique échec demeure le dry-run CLI. Les séries historiques 394/399, 398/399, 398/400 et 399/400 restent au registre. Les sept périodicités AT01 et les tests de correction ciblés sont inclus dans cette série.
+- Frontend · 32 réussites, 1 ignoré. TypeScript, lint ciblé et build Webpack réussis. Backend · TypeScript tests, lint et build réussis.
+- Chrome jetable avec FIRESTORE_PASSWORD · AT01 et AT02 réussis. Le premier lancement Chrome a omis le clic « Vérifier les règles » et a expiré. Le rejeu a inclus cette étape et a vérifié la fenêtre ENDED ainsi que le journal de correction.
+- DEV · seul Fastify relancé. Projet `apiikbs`, mode `FIRESTORE_PASSWORD`, trois bootstraps à 0. Santé et page Organisations à 200. Les trois POST AT01 et AT02 et la lecture du journal répondent 401 sans session. La première commande de sondes s’est interrompue après la relance à cause d’une variable réservée par zsh. Les sondes anonymes ont ensuite toutes réussi. Les sources frontend actives ont passé le build et les scénarios isolés. Aucune publication, correction ni attribution réelle de permission effectuée.
+
+## RF01 — Réception DEV et qualification finale
+
+**NO-GO pour B1c + B2a. Génération financière interdite.** Le diagnostic OBS24-R1 et les contrôles ciblés AT01 et AT02 font avancer la réception. Les corrections générales des historiques, les interleavings restant à qualifier et DT-R3-02 empêchent la clôture. La récupération assistée sans canal vérifié reste DEFERRED et ne bloque pas l’activation initiale.
+
+### OBS24-R1 en DEV
+
+Sur la fiche AALD indiquée par le responsable, une lecture authentifiée a donné HTTP 200 pour la session, le registre, la fiche et la capacité. Les permissions effectives `members.write` et `roles.assign` sont présentes. La fiche métier est active. L’identité globale est liée, active et possède un mot de passe permanent. Il n’y a ni secret temporaire ni ticket d’activation en attente. Le ticket consommé et le canal attaché à l’identité sont cohérents avec une activation par e-mail. La fiche a une seule affiliation active. Le diagnostic a utilisé un masque Firestore qui exclut les sels, empreintes et secrets.
+
+Cause racine. Le service `StoredPasswords.temporaryState` classe la présence d’un mot de passe permanent en ACTIVE et `prepareTemporary` protège les comptes actifs. La route `member-invitation.routes.ts` renvoyait correctement `canIssueTemporary: false`. `MemberDirectory.tsx` montait toutefois `MemberInvitation` indépendamment de cette capacité. Il s’agissait d’une incohérence de l’action d’invitation initiale à l’écran. Le secret temporaire est volontairement indisponible sur ce compte.
+
+Après relance, la même lecture authentifiée retourne `state: ACTIVE`, `canInvite: false`, `canIssueTemporary: false`, `invitationPending: false` et `recovery: EMAIL`. Le bouton d’invitation suit désormais `canInvite`. Fastify refuse également une invitation directe pour une identité déjà munie d’un secret temporaire ou permanent. Le chemin de recette est `/espaces` → AALD → **Membres** → fiche indiquée → **Accès numérique**. L’opérateur doit avoir `members.write` et `roles.assign`. Vérifier l’état et les instructions de récupération. La réception humaine antérieure reste FAIL. La nouvelle réception humaine est NOT_VERIFIED. Aucun secret n’a été généré sur la fiche et aucune habilitation n’a été changée.
+
+### Matrice AUTH-R01 à AUTH-R15
+
+| Contrôle | Verdict technique | Preuve |
+| --- | --- | --- |
+| AUTH-R01 | PASS | Émulateur, fiche sans courriel et activation initiale par secret |
+| AUTH-R02 | PASS | Chrome et Fastify, fiche avec contact avant invitation, deux actions |
+| AUTH-R03 | PASS | Invitation non consommée et renvoi affiché, état confirmé par Fastify |
+| AUTH-R04 | PASS | Publication unique du secret synthétique et connexion restreinte |
+| AUTH-R05 | PASS | Expiration vérifiée dans le test unitaire avec horloge contrôlée |
+| AUTH-R06 | PASS | Rotation et invalidation de l’ancien secret dans le test unitaire |
+| AUTH-R07 | PASS | Chrome, compte actif avec canal e-mail, invitation et secret absents, POST d’invitation refusé |
+| AUTH-R08 | PASS | Fastify retourne récupération indisponible pour un compte actif sans e-mail. Récupération assistée reportée. |
+| AUTH-R09 | PASS | Rejeu FIRESTORE_PASSWORD isolé. Compte avec deux affiliations, génération refusée et affiliations conservées. |
+| AUTH-R10 | PASS | Tentative de génération refusée à un utilisateur ordinaire |
+| AUTH-R11 | NOT_VERIFIED | Réévaluation existante dans l’unité de travail. Interleaving après lecture des droits non qualifié pour cette mutation. |
+| AUTH-R12 | PASS | Session restreinte synthétique, accès métier bloqué |
+| AUTH-R13 | PASS | Changement obligatoire, renouvellement du cookie et invalidation de l’ancien secret |
+| AUTH-R14 | PASS | Chrome et capacités Fastify concordants pour les trois états observés |
+| AUTH-R15 | PASS technique | Reproduction synthétique et lecture authentifiée DEV après relance. Réception humaine ouverte. |
+
+### AT01, AT02 et réserves
+
+- AT01. Échec injecté après commit. Le GET de révision et celui des fenêtres retrouvent l’unique publication historique inchangée. La répétition est refusée. Bornes, instant serveur et audit conservés. La nouvelle qualification ne crée aucune dette.
+- AT02. Les deux aperçus de preuves différentes et chevauchantes sont valides avant confirmation. Lors de confirmations concurrentes, une seule est inscrite. Le rejeu de la confirmation gagnante restitue la même entrée. L’aperçu à sa borne d’expiration est refusé. Le rollback injecté laisse le journal vide et le journal d’origine inchangé. Le moteur B1b applique la correction au statut historique évalué.
+- Les affectations de catégorie et les participations de commission conservent leurs faits et leurs bornes via leurs commandes courantes. L’adhésion et son observation ont leur propre parcours. Ces mécanismes ne corrigent pas une affectation, une participation ou une date d’adhésion historiques erronées avec le même contrat d’aperçu, de provenance et d’audit AT02. Un arbitrage demeure nécessaire sur les preuves indispensables à corriger et la séparation des responsabilités avant clôture générale.
+- HIS05 partiel. Frontières UTC, preuves absentes et chevauchement qualifiés. Cohérence face à une écriture déjà engagée à l’intérieur de la transaction à compléter.
+- HIS08 partiel. Corrections chevauchantes concurrentes et rollback qualifiés, journal original conservé. Révocation après lecture transactionnelle et interleavings avec archivage restent ouverts.
+- SEC08 partiel. Refus inter-organisations, jeton modifié ou expiré et révocation avant transaction qualifiés. Révocation après lecture transactionnelle, changement d’espace pendant une réponse retardée et réutilisation inter-contexte restent ouverts.
+- DT-R3-01 et DT-R3-02 demeurent ouvertes. La validation du registre individuel reste une décision indépendante de toute autorisation future de génération financière.
+
+### Qualification cumulative RF01
+
+| Contrôle | Résultat |
+| --- | --- |
+| Mémoire backend | 340 réussis, 25 ignorés |
+| Firestore Emulator | 404 réussis sur 405. Seul échec, le dry-run CLI DT-R3-01. L’assertion multi-affiliation ajoutée après le démarrage de cette série a passé son rejeu dédié. |
+| Frontend | 32 réussis, 1 ignoré, TypeScript, lint ciblé et build Webpack réussis |
+| Backend | TypeScript tests, lint et compilation réussis |
+| Chrome FIRESTORE_PASSWORD | Avant activation avec contact, les deux choix sont présents. Invitation en attente et compte actif sans actions initiales vérifiés. |
+| DEV | Santé 200 après relance, Firestore `apiikbs`, `FIRESTORE_PASSWORD`, trois bootstraps effectifs à 0. Lecture authentifiée après relance HTTP 200. |
+
+Les profils, services et émulateurs de qualification ont été arrêtés. Le responsable garde la réception humaine des actions DEV.
+
+### Qualification cumulative RF02
+
+La première suite Firestore RF02 inclut les nouveaux cas AUTH-R11 et HIS05 ainsi que la multi-affiliation. Elle donne 406 réussites sur 407, avec le seul échec du dry-run CLI. Le scénario d’archivage ajouté ensuite a réussi dans le rejeu AT02/HIS05 isolé.
+
+Chrome a retenu une réponse HTTP 200 concernant les capacités de l’ancienne fiche avant de changer d’espace. Le nouvel espace a rendu ses propres capacités et le GET de l’ancienne ressource sous le mauvais UUID a répondu 404. Le parcours a ensuite retenu une autre réponse 200 avant déconnexion. Sous la session du lecteur, la fiche n’affichait aucune section Accès numérique et le GET direct a répondu 403. Les deux premiers démarrages ont expiré parce que Chrome n’écrivait pas le fichier attendu par le lanceur. Le rejeu a utilisé l’adresse loopback annoncée par Chrome. Le sandbox natif a été conservé.
+
+La suite mémoire donne 340 réussites et 27 ignorés, dont les scénarios exclusivement Firestore. Le frontend donne 32 réussites et un ignoré. TypeScript, lint backend, lint frontend ciblé, compilation backend et build frontend ont réussi. Les changements RF02 concernent les tests et la documentation. La compilation n’a pas nécessité de relance en DEV. Santé et page Organisations répondent 200, session anonyme 401. Le conteneur confirme `apiikbs`, `FIRESTORE_PASSWORD` et les trois bootstraps à 0. Aucun onglet DEV authentifié utilisable n’était disponible pour une nouvelle lecture de capacités. La preuve authentifiée RF01 reste la dernière lecture DEV sur la fiche.
+
+**Dernière exécution cumulative RF02** · 406 réussites sur 407, y compris le scénario AUTH-R11, la multi-affiliation, la lecture HIS05 et l’assertion d’archivage pendant le rejeu AT02. Seul échec, le dry-run CLI DT-R3-01. Les ports des émulateurs et services de recette sont libres après arrêt. Aucun changement métier en DEV et aucune opération financière.
+
+## RF03 — AUTH et corrections historiques
+
+| Point | Implémentation | Qualification technique | DEV | Réception humaine et réserves |
+| --- | --- | --- | --- | --- |
+| OBS27 | BLOCKED pour récupération assistée | Aucune route de réinitialisation administrative ouverte | Récupération personnelle existante préservée | Arbitrage ciblé sur la preuve indépendante de titularité et l’autorité globale pour comptes multi-organisations ou privilégiés |
+| OBS28 | Politique Fastify commune de 8 à 128 caractères et refus de valeurs courantes, secret aléatoire de 8 caractères | Taille, format et refus d’un secret déjà consommé vérifiés | Voir sondes d’intégration | NOT_VERIFIED |
+| OBS29 | Secret 24 h, session restreinte 30 min, consommation atomique à la première connexion | Horloge contrôlée, renouvellement, expiration du secret et durée du cookie qualifiés | Voir sondes d’intégration | NOT_VERIFIED |
+| OBS30 | `PasswordInput` partagé pour connexion, définition, confirmation et ressaisie | TypeScript, lint, frontend et Chrome | Sources actives | NOT_VERIFIED |
+| AUTH-R11 | Garde de révocation et absence de secret après rollback préservées | Rejeu inclus dans la suite cumulative | Aucun octroi réel | NOT_VERIFIED |
+| AT01 et AT02 | Contrats et journaux conservés | Rejeu cumulatif | Intégrés antérieurement | Toujours ouverte |
+| AT03 et CH01–CH16 | Adhésion, catégorie et commission. Validation et habilitation Fastify, projection B1b et interface. | Ajouts des trois preuves, absence explicite de catégorie, double habilitation, altération de l’aperçu, idempotence et conservation des faits testés. Reste à qualifier exhaustivement les rectifications et la matrice de concurrence par domaine. | Voir sondes d’intégration | NOT_VERIFIED |
+| HIS05, HIS08, SEC08 | Versions de preuve, contrôles transactionnels et séparation de contexte conservés | Partiel. Les preuves RF02 restent valides dans leur périmètre. Les interleavings AT03 exhaustifs restent ouverts. | Aucun changement de permissions | NOT_VERIFIED |
+| DT-R3-01 | Garde CLI conservée | Échec historique sous confinement | — | Réserve maintenue |
+| DT-R3-02 | Rejeu borné réservé à Firestore Emulator | Instabilité de création concurrente observée à nouveau dans une série RF03 | Aucun élargissement au Firebase réel | Bloque la génération |
+
+### Récupération administrative
+
+Le système dispose de l’activation initiale, de la rotation du secret éphémère et de la récupération personnelle par e-mail. Pour un compte actif sans canal vérifié, une fiche organisationnelle et la réauthentification de l’opérateur ne prouvent pas que le demandeur contrôle l’identité globale. Aucune nouvelle route ni habilitation de récupération n’a été introduite. Il faut arbitrer une preuve vérifiable liée à l’identité, par exemple un code de récupération enrôlé au préalable ou une vérification assistée indépendante pour les identités pour lesquelles une preuve antérieure existe. Cette procédure doit désigner une autorité globale pour les comptes protégés. [NIST SP 800-63B-4, gestion de la récupération](https://pages.nist.gov/800-63-4/sp800-63b.html#account-recovery).
+
+### Recette opérateur
+
+| Parcours | Chemin | Habilitations | Attendu |
+| --- | --- | --- | --- |
+| Activation et secret | `/espaces` → organisation → **Membres** → fiche non activée → **Accès numérique** | `members.write` et `roles.assign` | Générer, relever l’expiration, copier volontairement, se connecter une fois et fixer un mot de passe personnel. |
+| Définition et visibilité | `/login`, puis `/activation-compte` ou `/choisir-mot-de-passe` | Identité de recette autorisée | Les champs s’affichent indépendamment. La confirmation invalide bloque la soumission. |
+| Corrections AT03 | `/espace/[organizationCode]/membres/[memberId]` → **Corrections des preuves historiques** | `members.history.correct` et droits de domaine détaillés dans le contrat B1b | Prévisualiser, confirmer et relire le journal. Vérifier que la fiche courante conserve son état. |
+| Correction AT02 | Même fiche → **Corrections historiques de statut** | `members.lifecycle` et `organization.settings.manage` | Contrat existant conservé. |
+
+Réception humaine NOT_VERIFIED. Remarques globales à renseigner. Aucune réinitialisation, correction historique ou autre mutation métier réelle n’a été exécutée.
+
+**Décision registre individuel B1c + B2a · NO-GO recommandé.** Le verrou restant porte sur les rectifications AT03 et leurs invariants transactionnels indispensables, notamment révocations, versions concurrentes et cohérence des projections entre domaines. OBS27 et DT-R3-02 ne constituent pas en eux-mêmes une condition d’ouverture du modèle de consultation.
+
+**Décision génération financière · NO-GO indépendant.** DT-R3-02 reste ouverte et toute génération nécessite qualification suffisante et autorisation explicite. La prochaine mission proposée est la qualification ciblée des rectifications et de la cohérence inter-domaines AT03, avant réception du socle. L’arbitrage de titularité OBS27 peut être traité séparément.
+
+### Résultats cumulatifs RF03 et disponibilité
+
+| Contrôle | Résultat |
+| --- | --- |
+| Mémoire backend | 341 réussis, 28 ignorés. RF02 comptait 340 réussis, 27 ignorés. |
+| Firestore Emulator, première série | 407 réussis sur 409. Échecs du dry-run CLI et d’une création concurrente de commissions sur transaction fermée. |
+| Firestore Emulator, série après liaison de l’aperçu à la version du membre | 407 réussis sur 409. Échecs du dry-run CLI et d’une suppression de rôle concurrente qui a répondu 500. Les trois tests du rejeu ciblé commissions et rôles ont réussi. |
+| Frontend | 32 réussis, 1 ignoré. TypeScript, lint ciblé et build Webpack réussis. |
+| Backend | TypeScript tests, lint et compilation réussis. Le scénario HTTP isolé exécuté ensuite confirme le refus d’un mot de passe de 7 caractères et l’acceptation d’un mot de passe de 8 caractères. |
+| Chrome | PASS pour les trois domaines AT03 et l’activation synthétique avec un secret au format retenu. Vérification du masquage indépendant et de la confirmation différente. Les premiers essais du scénario d’activation ont expiré. Le rejeu avec navigation directe et attente d’hydratation a réussi. |
+| DEV | Fastify relancé. Santé et page Organisations HTTP 200. Session anonyme et GET AT03 privé HTTP 401. `apiikbs`, `FIRESTORE_PASSWORD` et trois bootstraps à 0 vérifiés. Aucun onglet DEV autorisé disponible pour une nouvelle lecture de capacités. |
+
+La revue du dernier rejeu Chrome a d’abord expiré, puis la tentative autorisée suivante a réussi. Les journaux cumulatifs conservent les deux échecs intermittents distincts. Aucun résultat n’a été remplacé par un rejeu ciblé. Les mutations des scénarios sont toutes restées sur émulateurs jetables.
+
+#### Tableau AUTH ciblé
+
+- OBS27. AUTH27-01 couvert par l’activation initiale sur émulateur. AUTH27-02 à AUTH27-16 concernant la récupération administrative sont bloqués avec le parcours. Les protections existantes de l’activation et AUTH-R11 restent couvertes dans leur périmètre.
+- OBS28 et OBS29. Longueurs minimale et supérieure, secret de huit caractères, consommation unique, durée serveur de 24 h, expiration, rotation et session de 30 min vérifiés. Protection de débit existante conservée.
+- OBS30. Deux champs avec masquage indépendant et confirmation différente qualifiés dans Chrome. Les boutons sont de type `button`. Tous les formulaires de mots de passe utilisent le composant commun. Les codes de suivi et de rattachement conservent leur propre saisie.
+
+## RF04 — Qualification ciblée AT03
+
+L’essai HTTP RF04, dans `tests/integration/contribution-configurations/configurations.http.test.ts` du backend, utilise Fastify et les transactions Firestore Emulator. Les comptes, organisations, membres, preuves et publication sont synthétiques. Les lanceurs imposent `demo-ikbs-l1a`, deux émulateurs exclusivement sur `127.0.0.1` avec des couples de ports de recette distincts, un environnement vierge, des écoutes loopback et l’arrêt des seuls émulateurs jetables à la sortie. Les écritures sont limitées à ce projet fictif. Aucun changement des sources d’exécution et aucune relance DEV au titre de RF04. Le contrat CH01–CH16 et la livraison de l’activation RF03 restent les références.
+
+| Cas | État | Preuve ou limite |
+| --- | --- | --- |
+| H01 · Adhésion | PASS | Adhésion existante rectifiée, document membre original inchangé, contradiction avec la borne financière refusée, référence de correction visible dans la décision B1b. |
+| H02 · Catégorie | PASS | Tarif 2 000 avant et après, 3 000 à l’intérieur de la fenêtre, une seule décision tarifaire par référence. Conservation du journal d’affectation source. |
+| H03 · Commission | PASS | Non-participation bornée appliquée au ciblage. Éligibilité rétablie à la fin de la correction lorsque la source confirme la participation. Rectification positive enregistrée après un retrait source et prise en compte sous réserve du statut, voir T05 et T08. |
+| H04 · Couverture | PASS | `INDETERMINATE` avant la première observation applicable, puis distinction avec `INELIGIBLE/TARGET_NOT_MATCHED` après preuve explicite de non-participation. |
+| H05 · Aperçu périmé | PASS | Version membre changée par suspension après aperçu. Confirmation 409 et journal inchangé. Le conflit de version du journal est aussi vérifié en T03. |
+| H06 · Faits et audit | PASS | Comparaisons exactes du membre, de l’affectation et de la participation avant et après les corrections. Valeur originale, version, empreinte source, date, auteur, motif et provenance vérifiés dans les trois journaux. |
+
+| Cas | État | Preuve ou limite |
+| --- | --- | --- |
+| T01 · Même preuve | PASS | Deux confirmations du même aperçu donnent la même entrée et aucune duplication. Le rejeu d’une opération réussie renvoie sa décision d’origine. |
+| T02 · Même domaine | PASS | Deux rectifications de catégorie issues de la même version et effectives sur le même intervalle donnent 201 et 409. Le perdant reste refusé après nouvel aperçu. Une correction adjacente est acceptée. |
+| T03 · Adhésion et catégorie | PASS | Même version de journal, émissions HTTP concurrentes, un 201 et un 409. Nouvel aperçu du perdant, puis une décision reprenant la preuve d’adhésion et le tarif de catégorie rectifié. |
+| T04 · Catégorie et commission | PASS | Deux aperçus d’une même version. Un seul commit, résultat B1b conforme au gagnant, puis exclusion après confirmation du second aperçu renouvelé. |
+| T05 · Statut et commission | PASS | Rectification positive confirmée, mais B1b renvoie `INELIGIBLE/MEMBER_NOT_ACTIVE` à la référence suspendue. |
+| T06 · Archivage | PASS | RF02 couvre AT02. RF04 prépare les trois aperçus AT03, archive la fiche via Fastify, puis obtient trois réponses 409, sans nouvel élément de journal ni perte de la projection antérieure. Le résultat démontré correspond à l’archivage qui se sérialise en premier. |
+| T07 · Changement d’affectation | PASS | Changement réel de catégorie via Fastify après aperçu. Confirmation périmée 409, deux événements sources et tarif historique corrigé conservé. |
+| T08 · Retrait de commission | PASS sur la preuve historique | La fixture persiste une fin de participation après aperçu. Confirmation périmée 409. Une correction positive ultérieure conserve `endedAt` et n’ouvre aucune participation courante. L’opération de retrait HTTP est hors de ce scénario. |
+| T09 · Lecture B1b | PASS | Évaluation à 2 000, abandon contrôlé après lecture des affectations, correction à 3 000 confirmée avant la reprise, réponse B1b à 3 000. Le test réutilise la barrière HIS05 de RF02. |
+| T10 · Rollback | PASS | Exception injectée sur l’écriture de correction, HTTP 500 attendu, journal vide, état source et résultat de ciblage précédents conservés. |
+
+| Cas | État | Preuve ou limite |
+| --- | --- | --- |
+| S01 · Droit révoqué | PASS | Abandon forcé de la première tentative, barrière avant la reprise, révocation de `members.history.correct`, confirmation 403 et journal inchangé. |
+| S02 · Session révoquée | PASS | Même barrière, déconnexion Fastify 204, reprise 401 et journal inchangé. Le point garanti est la nouvelle lecture des droits et de la session au début d’une tentative transactionnelle après abandon de la précédente. Ce test ne couvre pas un commit déjà sérialisé avant révocation. |
+| S03 · Double habilitation | PASS | Chaque domaine refuse le droit historique seul et les droits métier seuls. Aperçu et confirmation réussis avec les deux familles de droits. |
+| S04 · Isolation | PASS | GET, aperçu et confirmation 404 dans les trois domaines pour un administrateur d’une autre organisation. |
+| S05 · Aperçu altéré ou expiré | PASS sur les contrôles exécutés | HTTP 409 pour provenance modifiée, expiration atteinte, version modifiée, autre domaine de preuve et jeton soumis sur une seconde fiche du même espace. Le changement d’organisation est couvert par le refus d’accès S04 et la liaison de l’aperçu dans le service. Un essai de transfert du jeton par un compte habilité dans deux espaces n’a pas été exécuté. |
+| S06 · Réponse retardée | PASS | Chrome retient un HTTP 200 du journal d’adhésion AT03. Après changement de fiche, d’organisation et, séparément, de session, la version de l’ancienne fiche n’est jamais affichée. Le lecteur reçoit 403 sur le GET direct. Les preuves RF02 et RF03 restent référencées. |
+
+**HIS05** couvre la décision temporelle, le traitement explicite des preuves manquantes et le rejeu B1b après commit AT03. **HIS08** couvre l’idempotence, les versions, les changements de source, l’archivage sérialisé en premier et le rollback. **SEC08** couvre les deux révocations avant reprise, la double habilitation, l’isolation et la réponse retardée dans Chrome. Le passage au registre reste soumis à la réception humaine. La qualification de la concurrence sur de futures écritures financières relève de la génération. OBS27 reste reportée à une mission indépendante et ne conditionne pas le registre.
+
+### Incidents RF03 conservés
+
+- Création concurrente de commissions, première série RF03. Firestore Emulator a répondu gRPC 3 `Transaction is invalid or closed`. Cette erreur d’infrastructure a produit un résultat HTTP inattendu. Le rejeu ciblé a réussi.
+- Suppression concurrente de rôle, seconde série RF03. L’API a répondu 500 là où le test attendait 409 pour le conflit métier. Le rejeu ciblé a retrouvé le contrat attendu. Le journal de la requête DELETE confirme gRPC 3 `Transaction is invalid or closed` après l’attribution concurrente réussie. Le 500 reste une anomalie HTTP distincte de la création de commissions. Aucune violation persistée des invariants du registre n’est démontrée.
+- DT-R3-01 conserve l’échec du dry-run CLI sous confinement. La sonde en lecture seule avec le même profil Seatbelt confirme le refus d’exécuter `/bin/ps`, `Operation not permitted`, code de sortie 71. DT-R3-02 reste ouverte. Les rejeux ciblés ne remplacent aucune série cumulative. Le rejeu borné réservé à Firestore Emulator n’a pas été étendu à Firebase réel.
+
+### Conditions de passage
+
+| Critère | Verdict | Référence |
+| --- | --- | --- |
+| G01 · Rectifications indispensables | PASS | H01–H03, T06–T09. |
+| G02 · Faits originaux | PASS | Vérifications H01–H03/H06 sur le document membre, le journal catégorie et la participation. |
+| G03 · Cohérence inter-domaines | PASS | T03–T05 et T09. |
+| G04 · Versions et conflits | PASS | H05, T01–T04, T06–T08. |
+| G05 · Habilitations et isolation | PASS sur les invariants du registre | S01–S06, dont révocations sur tentative rejouée et trois changements de contexte dans Chrome. La limite du test de transposition multi-espace est précisée en S05. |
+| G06 · Rollback | PASS | T10, plus absence d’écriture à la reprise refusée en S01–S02. |
+| G07 · Absence de preuve | PASS | H04. `INDETERMINATE` distinct de l’exclusion explicite. |
+| G08 · Aucune création financière | PASS sur le parcours AT03 | La seule écriture du service de correction vise le journal `member_proof_corrections`. La lecture d’éligibilité est théorique et la suite vérifie que la fenêtre publiée reste unique. Aucun appel de génération, encaissement ou paiement. |
+| G09 · Incidents résiduels | PASS pour le registre, réserve génération | Les anomalies commissions et rôles RF03 restent tracées, sans violation persistée démontrée des invariants B1b. Les échecs cumulatifs éventuels restent consignés séparément. |
+| G10 · Réception humaine indispensable | NOT_VERIFIED | Grille ci-dessous, à recevoir explicitement. |
+
+### Grille courte de réception humaine
+
+Utiliser exclusivement des données de recette autorisées et non financières. La réception humaine RF04 est `NOT_VERIFIED`.
+
+| Parcours | Chemin et habilitations | Attendu |
+| --- | --- | --- |
+| Activation initiale, complément indépendant | `/espaces` → organisation → **Membres** → fiche → **Accès numérique**, avec `members.write` et `roles.assign`. Puis `/login` et `/activation-compte` sous l’identité synthétique. | Secret de huit caractères utilisé une fois, puis définition du mot de passe. |
+| Adhésion, indispensable | `/espace/[organizationCode]/membres/[memberId]` → **Corrections des preuves historiques** → adhésion. `members.history.correct`, `members.write`, `organization.settings.manage`. | Aperçu, confirmation, original et correction visibles dans le journal. |
+| Catégorie, indispensable | Même fiche → catégorie. `members.history.correct`, `members.categories.assign`, `members.categories.read`, `members.categories.assignments.read`. | Vérifier les bornes et la conservation de la catégorie courante. |
+| Commission et état courant, indispensables | Même fiche → commission. `members.history.correct`, `commissions.members.manage`, `commissions.read`. | Vérifier les bornes, le journal et l’état courant de la participation et du membre. |
+| Publication historique, facultatif | `/espace/[organizationCode]/cotisations/configurations/[configurationId]` → publication historique. Habilitations ordinaires de lecture et publication de configuration, plus `contributions.configurations.publish.historical`. | Aperçu et fenêtre cohérente avec le fuseau et les bornes autorisées. |
+
+**B1c + B2a · NO-GO actuellement, au titre de G10.** Les essais ciblés et Chrome démontrent les invariants techniques du registre recensés dans la matrice. La prochaine étape est la réception humaine des trois rectifications et de la conservation de l’état courant, suivie de l’autorisation distincte de B1c + B2a. Aucune correction des sources applicatives n’a été nécessaire pour les scénarios ciblés réussis.
+
+**Génération financière · NO-GO indépendant.** DT-R3-02 demeure bloquante avant toute génération, manuelle ou automatique, tout rattrapage et toute matérialisation d’obligation ou de dette. La prochaine livraison fonctionnelle reste **F03-B1c + B2a**, après levée des réserves du registre et autorisation humaine.
+
+### Exécutions RF04
+
+| Contrôle | Résultat |
+| --- | --- |
+| Mémoire | 341 réussis, 29 ignorés sur 370. Le nouveau test est réservé à Firestore. |
+| Firestore, première série | 409/410. Échec du dry-run CLI DT-R3-01. Le test RF04 dans sa version initiale réussit. |
+| Firestore, série intermédiaire sur ports alternatifs | 408/410. Échecs du dry-run CLI et du garde de l’essai Auth dédié, qui exige les ports de référence du lanceur. Le garde a refusé l’environnement avant la recette Auth. |
+| Firestore, série de préparation suivante sur ports alternatifs | 406/410. Échecs du dry-run CLI, du garde Auth dédié, de la création concurrente de commission (201 et 500, transaction fermée) et du cas RF04 qui avait laissé la seconde fiche sans nom d’utilisateur distinct. La fixture RF04 a ensuite été corrigée et rejouée avec succès. |
+| Firestore, série de préparation sur ports de référence | 408/410. Échecs du dry-run CLI et de la seconde fiche RF04 sans nom d’utilisateur distinct. Le scénario Auth réussit sur les ports de référence. |
+| Firestore, cumul final sur ports de référence | **409/410**. Seul échec, dry-run CLI DT-R3-01. Les 49 essais HTTP du module cotisations, le scénario RF04 final, l’intégration Auth, la création concurrente de commissions et la suppression concurrente de rôle ont réussi dans cette série. |
+| Frontend | 32 réussis, 1 ignoré sur 33 dans la suite Node. Le test Chrome générique est optionnel dans cette commande. Chrome AT03 a fait l’objet d’une exécution séparée. |
+| Contrôles techniques | TypeScript backend et tests, lint backend, compilation backend, TypeScript frontend, lint ciblé et build Webpack réussis. |
+| Chrome AT03 | 4 contrôles réussis sur le parcours local synthétique. Ajout d’une preuve d’adhésion, puis trois changements de contexte avec la réponse de journal retenue. Les deux premières tentatives ont échoué au garde de configuration de la fixture, avant la recette. Le rejeu fixe l’hôte Firestore attendu et utilise le mode `FIRESTORE_PASSWORD` sans variable Auth Emulator côté Fastify. |
+
+Commandes de référence exécutées à partir de copies isolées des sources ou de leurs racines pour les contrôles statiques.
+
+```sh
+bash docs/ikbs-f03-b1a-1/memory.sh "$copie_backend"
+bash docs/ikbs-f03-b1a-1/emulators.sh "$copie_backend"
+bash docs/ikbs-f03-b1a-1/emulators.sh "$copie_backend" tests/integration/contribution-configurations/configurations.http.test.ts -t RF04
+npm run typecheck:test
+npm run lint
+npm run build
+./node_modules/.bin/tsc --noEmit
+./node_modules/.bin/eslint src/features/members/components/{MemberDirectory,MemberProofCorrections,StatusCorrections}.tsx src/lib/api/member-proof-corrections.ts
+node --test tests/*.test.mjs
+NEXT_TELEMETRY_DISABLED=1 IKBS_API_ORIGIN=http://127.0.0.1:18300 ./node_modules/.bin/next build --webpack
+```
+
+Le premier rejeu étendu de RF04 a reçu HTTP 400 à cause d’un champ catégorie transmis par erreur à une proposition de commission. La fixture suivante a ciblé les seuls champs du contrat. Aucun changement en exécution applicative. Journaux locaux de référence : `/tmp/ikbs-rf04-target-delivery.log`, `/tmp/ikbs-rf04-chrome-run.log` et `/tmp/ikbs-rf04-memory-final.log` et `/tmp/ikbs-rf04-delivery.log`. Les écoutes des émulateurs et serveurs jetables ont disparu après terminaison des lanceurs.
+
+La recette Chrome a utilisé une variante temporaire du lanceur `tests/organization-settings-browser/run.sh --chrome` et la fixture synthétique Firestore de RF03. Chrome a conservé son sandbox natif. Le premier changement de fiche a utilisé la navigation Next.js de la liste. Les changements d’organisation et de session ont chargé la destination de la nouvelle identité ou du nouvel espace. La reprise du trafic retenu a été demandée via DevTools. Fastify a refusé la lecture du journal sous le compte lecteur avec HTTP 403. L’exercice s’est déroulé en HTTP loopback et ne qualifie pas TLS. Aucun changement de configuration de production.
+
+Les suites existantes ont rejoué les sept périodicités, quatre ciblages, trois tarifications, date effective, statuts et autres preuves historiques, fenêtres publiées, révisions, cessation, réactivation et ambiguïtés. Les tests de calcul, d’éligibilité et HTTP sont dans `tests/unit/contribution-configurations` et `tests/integration/contribution-configurations`. L’essai RF04 lie la preuve corrigée à un tarif ou une exclusion théorique, avec des vérifications sur `ELIGIBLE`, `INELIGIBLE` et `INDETERMINATE`.
+
+## RF04-AUTH-FIX — Génération et session d’activation
+
+**OBS31.** La boîte de génération ou de renouvellement affiche « Génération en cours... » avec un spinner jusqu’à la réponse Fastify. Le bouton et la saisie sont désactivés pendant l’appel. Un verrou synchrone empêche deux soumissions dans le même cycle. Le dialogue reste ouvert en cas d’erreur et le secret n’apparaît qu’après une réponse réussie. Le formulaire ne relance aucune génération automatiquement.
+
+**OBS32.** Chrome a reproduit le symptôme avec deux onglets partageant le même cookie. Une lecture `GET /api/v1/auth/me` de l’onglet déjà connecté est suspendue côté Fastify. L’autre onglet ouvre une session restreinte, ce qui révoque l’ancienne session et pose le nouveau cookie. À la reprise, l’ancien GET rend 401 `SESSION_EXPIRED`. Le gestionnaire d’erreur Fastify y ajoutait un `Set-Cookie` avec `Max-Age=0`. Chrome effaçait alors le cookie neuf. Le GET suivant répondait 401 `SESSION_REQUIRED`. L’ancien formulaire présentait ensuite le 401 du remplacement comme « Votre session a expiré ». L’attente réelle de 60 secondes sans réponse en retard a réussi avant le correctif. Les observations de la session humaine d’origine ne contiennent pas de trace réseau permettant d’attribuer son incident à cet interleaving avec certitude.
+
+Les réponses d’erreur conservent les refus et cessent d’effacer le cookie. La déconnexion explicite le supprime toujours. Le formulaire vérifie sa session auprès de Fastify avant d’autoriser la saisie et affiche son échéance. Fastify renvoie un code distinct pour une session restreinte explicitement révoquée ou invalidée par une nouvelle version de l’identité. Une tentative publique utilise une réponse identique pour un secret incorrect, expiré ou consommé afin de préserver la protection contre l’énumération. L’interface indique les trois causes possibles sans révéler l’état du compte.
+
+La génération enregistre en millisecondes une échéance à 24 h. La première connexion marque atomiquement la consommation et crée la session à partir de l’heure serveur de connexion. L’échéance de la session reste 30 minutes après cet instant, même si les 24 h du secret expirent entre-temps. Le navigateur reçoit `Max-Age=1800`, en secondes, et conserve les attributs `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/` du cookie `__Host-ikbs_session`. Le remplacement exige un mot de passe personnel de 8 à 128 caractères et produit une nouvelle session. Aucune modification des durées, des gardes métier, des droits, du CSRF ou du limiteur.
+
+### Périmètre et qualification
+
+AUTH-FIX01 à AUTH-FIX16 ont réussi dans le périmètre des preuves ci-dessous.
+
+Frontend modifié dans `MemberTemporaryPassword.tsx`, les pages `/login` et `/activation-compte`, `src/lib/api/auth.ts` et `next.config.ts`. Backend modifié dans `auth-routes.ts` et `auth-service.ts`. Tests mis à jour dans `tests/auth.test.mjs`, `tests/unit/auth/auth.test.ts`, `tests/unit/auth/stored-passwords.test.ts` et `tests/integration/membership-requests/access-email.emulator.test.ts`.
+
+| Contrôle | Preuve |
+| --- | --- |
+| AUTH-FIX01 | Chrome, spinner et libellé pendant la réponse délibérément retardée. |
+| AUTH-FIX02 | Chrome, bouton désactivé. Une deuxième soumission forcée pendant l’attente ne déclenche aucun deuxième POST. |
+| AUTH-FIX03 | Chrome, réponse 200 puis résultat du serveur et disparition du spinner. |
+| AUTH-FIX04 | Chrome, erreur 403 de confirmation administrateur, alerte visible, bouton à nouveau disponible. |
+| AUTH-FIX05 | Chrome, première connexion après une attente réelle d’au moins 60 secondes. |
+| AUTH-FIX06 | Horloge contrôlée, premier usage une milliseconde avant 24 h accepté. |
+| AUTH-FIX07 | Horloge contrôlée, refus à 24 h exactes. |
+| AUTH-FIX08 | Horloge contrôlée, session valide après 60 secondes. |
+| AUTH-FIX09 | Horloge contrôlée, session valide après cinq minutes. |
+| AUTH-FIX10 | Horloge contrôlée, session valide à 30 min moins une milliseconde. |
+| AUTH-FIX11 | Horloge contrôlée, profil et remplacement refusés à 30 min exactes. |
+| AUTH-FIX12 | Formulaire réel et validation de la politique de mot de passe. |
+| AUTH-FIX13 | Secret utilisé refusé au deuxième login. |
+| AUTH-FIX14 | Cookie renouvelé après remplacement, ancienne session refusée sans effacer le cookie neuf. |
+| AUTH-FIX15 | Le 403 `PASSWORD_CHANGE_REQUIRED` continue de protéger la route métier. La session restreinte reste lisible par `/auth/me`. |
+| AUTH-FIX16 | Contrôles multi-organisations et AUTH-R11 de la suite Firestore. |
+
+Les mutations de qualification sont restées sur `demo-ikbs-l1a`. Aucun identifiant permanent ni secret réel n’a été créé, renouvelé ou utilisé pour cette qualification. Réception humaine à reprendre dans **Membres → fiche de recette autorisée → Accès numérique → Générer un mot de passe temporaire**, avec les droits `members.write` et `roles.assign`. Puis, sous l’identité du membre de recette, **`/login` → `/activation-compte`**, attendre environ une minute, choisir et confirmer un mot de passe personnel, et se reconnecter. Contrôler le loader, l’échéance, l’absence de sortie prématurée et le refus de réutilisation du secret.
+
+Les preuves RF04 historiques et G01 à G09 restent acquises dans leur périmètre. **G10 reste NOT_VERIFIED. B1c + B2a reste NO-GO**, en attente de réception humaine. **Génération financière NO-GO** au titre de DT-R3-02. DT-R3-01 et le report indépendant d’OBS27 sont maintenus.
+
+### Preuves navigateur et intégration DEV
+
+- Avant correction, le parcours de référence a réussi après 60 s sans retard concurrent. Le scénario à deux onglets a reproduit un 200 au login suivi d’un 401 `SESSION_REQUIRED` après libération de l’ancienne réponse. Journaux expurgés `/tmp/ikbs-authfix-baseline.log` et `/tmp/ikbs-authfix-race-original.log`.
+- Après correction, la même lecture retardée retourne toujours 401 à l’ancien onglet. Le nouveau profil retourne 200 avec `passwordChangeRequired`. L’échéance affichée correspond à celle de Fastify. Le parcours complet a pris 67 s depuis l’émission jusqu’à la reconnexion normale, dont au moins 60 s avant la première connexion. Les essais Chrome de chargement, d’erreur, de double soumission, de refus métier, de remplacement et de reconnexion ont réussi. Chrome a gardé son sandbox natif. Le transport de la recette était HTTP loopback. Journal expurgé `/tmp/ikbs-authfix-chrome.log`.
+- DEV. `npm run build` a compilé Fastify, puis `docker compose -f docker-compose.yml -f docker-compose.firestore-password.yml restart api` a relancé le seul service API. Le processus actif utilise `node dist/app/server.js`. Les empreintes de `auth-routes.js` et `auth-service.js` correspondent aux fichiers montés dans le conteneur. `apiikbs`, `FIRESTORE_PASSWORD` et les trois bootstraps à `0` ont été contrôlés dans l’environnement effectif. Santé Fastify, connexion et activation Next.js répondent 200. Les contrôles anonymes et avec un cookie fictif malformé obtiennent 401 sans en-tête `Set-Cookie`. Aucune action métier ni authentification réelle n’a été exécutée pendant ces sondes.
+
+### Contrôles cumulatifs
+
+| Contrôle | Résultat |
+| --- | --- |
+| Backend mémoire | 342 réussis, 29 ignorés sur 371. |
+| Firestore Emulator | **409/411**. Deux échecs conservés dans le cumul. Le dry-run CLI est refusé sous confinement (DT-R3-01). La suppression concurrente de rôle a répondu 500 après l’attribution 201, sur gRPC 3 `Transaction is invalid or closed` (DT-R3-02, déjà observé en RF03). Le test de rôle rejoué seul réussit (1/1, `/tmp/ikbs-authfix-role-replay.log`). Le résultat cumulatif reste 409/411. Les 49 essais HTTP cotisations et les trois essais Auth d’intégration, dont AUTH-R11, ont réussi. Journal `/tmp/ikbs-authfix-firestore.log`. |
+| Frontend Node | 33 réussis, 1 ignoré sur 34. La recette Chrome ciblée a été exécutée séparément. |
+| TypeScript, lint et builds | TypeScript backend et tests, lint backend, compilation backend, TypeScript frontend, lint des fichiers frontend touchés et build Webpack réussis. |
+
+Suites exécutées avec `bash docs/ikbs-f03-b1a-1/memory.sh` et `bash docs/ikbs-f03-b1a-1/emulators.sh` sur une copie des sources backend, `node --test tests/*.test.mjs` côté frontend, et `next build --webpack` dans une copie locale des sources frontend.
+
+## RF04-AUTH-FIX-R1 — Réception G10 et diagnostic DEV
+
+Le responsable a réceptionné le loader **OBS31 PASS** et confirme **OBS32 FAIL en DEV**. G10-01 adhésion, G10-02 catégorie, G10-03 commission et G10-04 conservation de l’état courant sont **PASS**. La réception couvre le début des cotisations, la catégorie, les participations, le statut, les faits originaux et les historiques. G01 à G10 sont acquis dans le périmètre du registre.
+
+### OBS32 — Vérifications et recette assistée
+
+- Le conteneur actif exécute `node dist/app/server.js` depuis le 14 décembre 2026 à 16:10:49 UTC. Les empreintes des deux modules d’authentification sont celles de RF04-AUTH-FIX. Les valeurs actives sont `apiikbs`, `FIRESTORE_PASSWORD` et les trois bootstraps à `0`. Aucun hôte d’émulateur n’est configuré dans ce conteneur. L’origine déclarée est `http://localhost:3000`. L’origine réellement utilisée dans Chrome reste à confirmer.
+- La santé Fastify sur `127.0.0.1:18300` répond 200. Next.js répond 200 sur `/login` et `/activation-compte` via `localhost:3000` et `127.0.0.1:3000`. Sur les deux hôtes, `GET /api/v1/auth/me` répond `401 SESSION_REQUIRED` sans cookie et `401 SESSION_EXPIRED` avec un cookie fictif malformé. Les deux refus sont dépourvus de `Set-Cookie`. Cela vérifie le comportement actuel du correctif de réponse d’erreur. Le cookie `__Host-` est lié à l’hôte qui l’a reçu. La disponibilité des deux URL ne prouve pas que Chrome a conservé le même hôte pendant la recette.
+- Les journaux serveur filtrés révèlent un POST de génération 200 à 16:15:23 UTC (`req-n`), un POST de connexion 200 à 16:16:41 (`req-t`), puis deux GET de profil 401 à 16:16:45 (`req-u`, `req-v`). Aucun POST de remplacement ne suit dans la fenêtre consultée. Le premier refus observable est donc un GET de profil, **si cette séquence correspond à la recette du responsable**. Les requêtes adjacentes peuvent appartenir à d’autres onglets ou sessions. Ces journaux ne confirment ni le type de session, ni la présence du cookie, ni le code exact des deux 401.
+- La recette assistée requiert une identité de recette autorisée. Dans Chrome, relever l’hôte effectivement affiché avant la génération et après la connexion. Dans Réseau, conserver le journal à l’écran pendant la navigation. Générer un nouveau secret, attendre environ 60 s, puis suivre le login, le premier GET de profil, la soumission du remplacement et la reconnexion. Transmettre uniquement l’étape, l’instant, la route générique, le statut, le code d’erreur et l’indicateur de présence ou de blocage du cookie. Éviter tout export HAR, capture de réseau, corps de requête ou valeur de cookie. La recette est effectuée par le responsable. Aucune génération ni mutation automatique de données DEV n’a été effectuée en R1.
+
+| Contrôle | Verdict R1 |
+| --- | --- |
+| R1-AUTH01 | BLOCKED. GET de profil 401 identifié dans la séquence candidate. L’onglet, le code d’erreur et le lien avec la recette doivent être confirmés. |
+| R1-AUTH02 | NOT_VERIFIED. Le POST de connexion 200 apparaît 78 s après une génération 200. Le lien avec le même secret n’est pas démontré. |
+| R1-AUTH03 | NOT_VERIFIED. Le journal du login ne distingue pas session normale et session restreinte. |
+| R1-AUTH04 | BLOCKED. L’hôte Chrome, le code du premier refus et la présence du cookie restent à observer. |
+| R1-AUTH05 | NOT_VERIFIED. Aucun POST de remplacement dans la séquence candidate. |
+| R1-AUTH06 | NOT_VERIFIED. Reconnexion et refus du secret à vérifier après remplacement. |
+| R1-AUTH07 | PASS sur la sonde DEV. Un 401 avec cookie fictif ne renvoie pas d’effacement. La recette Chrome à réponse retardée reste la preuve de RF04-AUTH-FIX. |
+| R1-FIN01 | PASS. `contributionStartDate` est le champ d’entrée. Fastify le retourne en lecture sous `contributionStart.date`, accompagné de `timeZone`. |
+| R1-G10 | PASS. Réception officielle des quatre contrôles consignée. |
+
+### OBS33 et décisions
+
+Dans `MemberDirectory.tsx`, la fiche affiche `result.contributionStart.date` au format jour/mois/année. `getMember` lit la fiche Fastify et le DTO retourne cette date issue du membre pour une lecture habilitée. À la création, Fastify transmet `contributionStartDate` à `declareContributionStart`. Dans `eligibility.ts`, la date validée et son fuseau déterminent la borne minimale d’éligibilité du membre. Une occurrence antérieure est refusée avec `BEFORE_CONTRIBUTION_START_DATE`. Une date absente ou un fuseau non validé donnent une indétermination. OBS33 est clôturée.
+
+**F03-B1c + B2a · GO recommandé**, sous réserve de l’autorisation explicite de démarrage. **Génération financière · NO-GO** au titre de DT-R3-02. OBS32 reste une anomalie d’authentification indépendante. Aucun changement applicatif, aucune compilation ni relance en R1. Les sondes et la lecture de code sont les seuls contrôles R1. Les résultats RF04 et RF04-AUTH-FIX demeurent inchangés et les réserves DT-R3-01, DT-R3-02 et le report d’OBS27 sont conservés.

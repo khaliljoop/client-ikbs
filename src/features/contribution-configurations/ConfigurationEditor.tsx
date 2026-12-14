@@ -32,6 +32,7 @@ export interface ConfigurationAccess {
   canReadCommissions: boolean;
   canPreview: boolean;
   canPublish: boolean;
+  canPublishHistorically: boolean;
   canLifecycle: boolean;
   settingsHref?: string;
 }
@@ -80,6 +81,8 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
   const [preview, setPreview] = useState(false);
   const [validation, setValidation] = useState<ConfigurationValidation>();
   const [confirmation, setConfirmation] = useState<Confirmation>();
+  const [historicalReason, setHistoricalReason] = useState("");
+  const [historicalConfirmed, setHistoricalConfirmed] = useState(false);
   const [cessationDate, setCessationDate] = useState("");
   const [publishedResult, setPublishedResult] = useState<PublicationResult>();
   const [reconciliation, setReconciliation] = useState<Reconciliation>();
@@ -143,12 +146,15 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
     validation.draftVersion === record.draft.draftVersion ? draftIssues(record, validation) : undefined;
   const deadlineInvalid = !!currentIssues?.some(issue => issue.path === "paymentDeadlineRule") &&
     equal(rules.paymentDeadlineRule, record?.draft.paymentDeadlineRule);
+  const historicalFirst = record?.status === "DRAFT" && verifiedRules && validation?.publicationMode === "HISTORICAL";
   const publicationBlock = busy ? "Une opération est en cours." :
     stale ? "Relisez la dernière version avant de publier." :
     dirty ? "Enregistrez les modifications avant de publier." :
     !savedTarget ? "Enregistrez un ciblage avant de publier." :
     currentIssues?.length ? "Corrigez les erreurs signalées par Fastify, puis vérifiez à nouveau les règles." :
-    !verifiedRules ? "Vérifiez les règles de la version enregistrée avant de publier." : undefined;
+    !verifiedRules ? "Vérifiez les règles de la version enregistrée avant de publier." :
+    historicalFirst && !access.canPublishHistorically ? "Votre compte ne peut pas publier une première période passée." :
+    historicalFirst && (!historicalReason.trim() || !historicalConfirmed) ? "Indiquez le motif et confirmez la publication historique." : undefined;
   const canConfirmPublication = !!publicationAction && !publicationBlock;
   function openDeadline() {
     setStep(1);
@@ -197,7 +203,8 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
         let next: Configuration | undefined;
         let message: string;
         if (action === "publish" || action === "reprogram" || action === "reactivate") {
-          const result = await publishConfiguration(org, record, action, signal);
+          const result = await publishConfiguration(org, record, action, signal,
+            historicalFirst ? { confirmed: true, reason: historicalReason.trim() } : undefined);
           if (signal.aborted) return;
           setPublishedResult(result);
           next = result.configuration;
@@ -396,9 +403,18 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
         {record ? <ConfigurationChecks key={[record.id, record.version, record.draft.draftVersion].join(":")} org={org} record={record} dirty={dirty || stale} onVerified={setValidation} onDeadlineIssue={editable && !busy ? openDeadline : undefined} />
           : <p>Enregistrez le brouillon pour consulter la validation et le calendrier.</p>}
         {step === 5 && publicationAction && <div className="space-y-2">
+          {historicalFirst && <p>La date de début est passée. La publication historique conserve les dates affichées et ne crée aucune dette.</p>}
+          {historicalFirst && access.canPublishHistorically && <div className="grid gap-2">
+            <label className="grid gap-1">Motif de la publication historique
+              <textarea className={fieldClass} value={historicalReason} maxLength={500} onChange={event => setHistoricalReason(event.target.value)} />
+            </label>
+            <label className="flex gap-2"><input type="checkbox" checked={historicalConfirmed}
+              onChange={event => setHistoricalConfirmed(event.target.checked)} /> Je confirme la publication de cette période historique</label>
+          </div>}
+          {historicalFirst && <Button type="button" variant="outline" onClick={() => selectStep(1)}>Revenir au calendrier</Button>}
           {publicationBlock && <p className="text-sm" role="status">{publicationBlock}</p>}
           <Button type="button" disabled={!canConfirmPublication || busy} onClick={() => setConfirmation(publicationAction)}>
-            {confirmationLabels[publicationAction]}</Button>
+            {historicalFirst ? "Publier historiquement" : confirmationLabels[publicationAction]}</Button>
         </div>}
         {step === 5 && !publicationAction && <p>{hasPublicationPermission ? "La publication est indisponible dans l’état actuel de la configuration." : "Votre compte n’a pas le droit de publier."}</p>}
       </div>}
@@ -443,7 +459,7 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
     {archive && record && <ConfirmModal open manageFocus danger title="Archiver la configuration" loading={busy}
       message={`Archiver « ${record.name} » ? L’archivage est définitif et conserve les informations historiques.`}
       confirmLabel="Confirmer l’archivage" onClose={() => { if (!pending.current) setArchive(false); }} onConfirm={() => run("archive")} />}
-    {confirmation && <ConfirmModal open manageFocus title={confirmationLabels[confirmation]} loading={busy}
+    {confirmation && <ConfirmModal open manageFocus title={historicalFirst && confirmation === "publish" ? "Publication historique" : confirmationLabels[confirmation]} loading={busy}
       message={confirmation === "cease" ? "La fenêtre se terminera avant le " + cessationDate + ". Les révisions et l’historique restent consultables." :
         confirmation === "archivePublished" ? "L’archivage est définitif. Les révisions et fenêtres sont conservées." :
         confirmation === "reconcile" ? "Fastify actualisera l’état selon les fenêtres enregistrées." :

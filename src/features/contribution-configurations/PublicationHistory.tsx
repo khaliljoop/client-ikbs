@@ -70,6 +70,7 @@ export default function PublicationHistory({ org, id, canReadCategories, canRead
         title={"Révision " + revision.number + (index === 0 && !beforeRevision ? " · Dernière publication" : "")}>
         <div className="mt-2 space-y-1 text-sm">
           <p>Publication le {new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short", timeZone: revision.timeZone }).format(new Date(revision.publishedAt))}</p>
+          {revision.publicationMode === "HISTORICAL" && <p>Publication historique{revision.publicationReason && " · " + revision.publicationReason}</p>}
           <p>Effet civil le {revision.startDate} · {revision.timeZone}</p>
           <p>{frequencies[revision.frequency]} · {revision.required ? "Obligatoire" : "Facultative"}</p>
           <p>Échéance · {deadlineLabel(revision.paymentDeadlineRule)}</p>

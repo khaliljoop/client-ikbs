@@ -49,6 +49,7 @@ export interface ConfigurationValidation {
   configurationVersion: number;
   draftVersion: number;
   scope: "CONFIGURATION_RULES";
+  publicationMode?: "NORMAL" | "HISTORICAL";
   valid: boolean;
   errors: ConfigurationIssue[];
   warnings: ConfigurationIssue[];
@@ -91,6 +92,8 @@ export interface PublishedRevision {
   timeZone: string;
   targeting: Targeting;
   publishedAt: string;
+  publicationMode?: "NORMAL" | "HISTORICAL";
+  publicationReason?: string;
 }
 export interface ApplicationWindow {
   id: string;

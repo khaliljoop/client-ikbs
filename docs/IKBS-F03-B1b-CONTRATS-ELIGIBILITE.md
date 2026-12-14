@@ -1,6 +1,6 @@
 # IKBS — Contrat et moteur B1b
 
-**B1b reste BLOCKED.** La borne financière versionnée et le service pur de décision sont présents. L’observation initiale est livrée. Une route interne évalue les publications avec les preuves persistées disponibles. Les participations ciblées sont intégrées en lecture. La correction historique et la qualification transactionnelle complète restent ouvertes.
+**B1b reste BLOCKED.** La borne financière versionnée et le service pur de décision sont présents. L’observation initiale est livrée. Une route interne évalue les publications avec les preuves persistées disponibles. Les participations ciblées sont intégrées en lecture. La correction historique de statut est raccordée. La qualification transactionnelle complète reste ouverte.
 
 L’entrée du service doit contenir l’occurrence publiée, sa révision, sa fenêtre, le fuseau figé et des preuves versionnées d’appartenance, de statut, de catégorie, de commission et de début financier. La comparaison doit se faire au début effectif de l’occurrence. Les sept périodicités réutilisent le calendrier backend existant.
 
@@ -24,7 +24,7 @@ Les fenêtres sont plafonnées à 32 et les révisions distinctes sont lues par 
 
 Une correction future doit conserver l’événement original et enregistrer une preuve append-only, avec auteur, instant UTC, motif, provenance et version attendue. L’aperçu doit montrer la nouvelle couverture. La confirmation doit relire les droits et les versions dans la transaction, refuser les intervalles incohérents, les chevauchements et les contradictions, puis relire le résultat. Distinguer la rectification d’un intervalle prouvé et l’ajout explicite d’une preuve auparavant absente. Aucune obligation n’est persistée.
 
-OBS23 prévoit un mode de [publication historique](IKBS-PUBLICATION-HISTORIQUE.md) avec habilitation supplémentaire. Son implémentation reste bloquée. Une future fenêtre publiée historiquement fournira un intervalle de révision, tandis que l’éligibilité individuelle continuera d’exiger une couverture indépendante à la référence UTC.
+OBS23 prévoit un mode de [publication historique](IKBS-PUBLICATION-HISTORIQUE.md) avec habilitation supplémentaire. Le mode est implémenté dans AT01. Une future fenêtre publiée historiquement fournira un intervalle de révision, tandis que l’éligibilité individuelle continuera d’exiger une couverture indépendante à la référence UTC.
 
 ### Preuves de commission et correction auditée
 
@@ -36,4 +36,38 @@ Pour les corrections, proposer un journal append-only et une tête par membre et
 
 Pour un ciblage BY_COMMISSION, le moteur demande uniquement les identifiants de la cible, bornés à 100 dans le contrat. Le fournisseur lit la commission dans l’organisation courante, puis au plus 101 enregistrements par paire commission/membre. À partir de 101 entrées ou en présence d’un chevauchement, la paire devient indéterminée. Une participation effective avec un membre historiquement actif suffit à prouver le ciblage positif. Un ciblage négatif exige une preuve résolue pour chaque commission. Une liste sans fait au moment demandé laisse l’état indéterminé. Les bornes de participation et d’archivage sont évaluées en UTC.
 
-La lecture est transactionnelle dans le parcours HTTP. Elle est conçue pour une évaluation individuelle. Le futur traitement en lot nécessitera des lectures groupées et une qualification indépendante des index et de la couverture. Aucune correction historique auditable n’est exposée.
+La lecture est transactionnelle dans le parcours HTTP. Elle est conçue pour une évaluation individuelle. Le futur traitement en lot nécessitera des lectures groupées et une qualification indépendante des index et de la couverture. Le contrat de correction de statut AT02 est détaillé ci-dessous.
+
+## Livraison AT02
+
+La revue technique a accepté AT02. Fastify expose GET `/api/v1/organizations/:id/members/:memberId/status-corrections`, POST sur le même chemin pour la confirmation, et POST `/preview` sur ce chemin pour l’aperçu. Les trois routes exigent `members.lifecycle` et `organization.settings.manage`, ainsi qu’une appartenance autorisée dans l’organisation ciblée. Les POST exigent les gardes CSRF existantes.
+
+Le motif et la référence de provenance sont obligatoires. Le jeton d’aperçu est signé par le processus, valable dix minutes, lié à l’acteur, à l’organisation, au membre, au contenu proposé et aux trois versions de preuve. Un redémarrage ou une autre instance invalide l’aperçu. Une confirmation déjà enregistrée peut être rejouée avec le même identifiant, le même acteur et le même contenu, sous réserve des habilitations actuelles. Les entrées conservent l’identifiant, l’auteur, l’instant UTC et la référence du fait original. Le journal de statut d’origine est conservé.
+
+Les rectifications sont limitées à l’intérieur d’un intervalle original clos et excluent un état archivé. Un ajout est accepté avant une observation initiale s’il porte une provenance explicite. Il apporte une preuve de statut sans créer de preuve indépendante d’appartenance. Le moteur peut donc rester `INDETERMINATE` pour une période pré-observation. Les corrections qui se chevauchent sont refusées et le journal est plafonné à 50 entrées par membre. Le journal ne modifie aucune obligation.
+
+## Qualification RF01
+
+Le rejeu AT01 a simulé la perte de réponse après commit et reconstitué le résultat par GET. Deux confirmations de corrections AT02 différentes sur la même période ont donné un seul événement enregistré. Les tests contrôlent aussi l’expiration du jeton, son contenu, le rollback et la prise en compte dans B1b.
+
+Le journal de corrections RF01 reste spécialisé dans le statut. Les journaux de catégorie, de commission et d’adhésion n’exposent pas de mécanisme général de rectification historique équivalent. La qualification des droits après leur lecture transactionnelle et des réponses retardées reste ouverte. La génération financière reste interdite.
+
+### RF02
+
+Le rejeu contrôlé d’une lecture après abandon transactionnel reprend la résolution des preuves. L’archivage intervenant entre les tentatives rend périmé l’aperçu de correction de statut. Les contrôles concernent AT02. L’extension adhésion, catégorie et commission attend la validation explicite de CH01 à CH16. Aucun comportement du moteur ou contrat API n’a changé dans RF02.
+
+### AT03
+
+Les routes privées GET et POST `/api/v1/organizations/:id/members/:memberId/proof-corrections/{admission,category,commission}` relisent le journal et confirment une correction. POST `/preview` sur le même chemin prépare un aperçu signé valable dix minutes. L’aperçu est lié au demandeur, à la fiche, à l’organisation et à la version des faits et du journal. Fastify exige `members.history.correct`, plus les droits de domaine suivants.
+
+- Adhésion. `members.write` et `organization.settings.manage`.
+- Catégorie. `members.categories.assign`, `members.categories.read` et `members.categories.assignments.read`.
+- Commission. `commissions.members.manage` et `commissions.read`.
+- Statut AT02. Contrat et double habilitation existants, `members.lifecycle` et `organization.settings.manage`.
+
+Les corrections sont enregistrées avec identifiant, motif, provenance, auteur, date serveur, version et état original. Elles ne modifient aucun journal source ni état courant. B1b projette une date d’adhésion corrigée, une catégorie y compris absence explicite, ou une preuve de participation, à la référence UTC. Une correction de commission reste soumise au statut historique du membre. Une date d’adhésion ne crée aucune autre preuve. La borne financière demeure indépendante et une contradiction avec la date corrigée est refusée. Aucune obligation financière n’est écrite.
+
+
+### Qualification RF04
+
+Le tarif et le ciblage sont évalués à la référence historique UTC et changent dans la fenêtre rectifiée. Le tarif courant et les faits sources sont conservés. Une rectification positive de commission ne remplace pas la preuve de statut. Une lecture rejouée après abandon relit les preuves de l’ensemble de la décision. Une confirmation rejouée relit les habilitations et la session avant la mutation. Voir la [matrice RF04](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04--qualification-ciblée-at03).
