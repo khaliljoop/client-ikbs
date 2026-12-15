@@ -14,7 +14,11 @@ const kindLabel = { OBLIGATION: "Obligation", FIXED_OFFER: "Proposition à tarif
 const date = (value: string) => value.split("-").reverse().join("/");
 const money = (minor: number, currency: string) => {
   const format = new Intl.NumberFormat("fr", { style: "currency", currency, currencyDisplay: "code" });
-  return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 0));
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 0;
+  const divisor = BigInt(10) ** BigInt(digits);
+  const amount = BigInt(minor);
+  const fraction = (amount % divisor).toString().padStart(digits, "0");
+  return format.formatToParts(amount / divisor).map(part => part.type === "fraction" ? fraction : part.value).join("");
 };
 
 function Detail({ org, member, id, dismiss }: { org: string; member: string; id: string; dismiss: () => void }) {
@@ -178,7 +182,10 @@ export default function IndividualContributions({ org, member, canReadCategory }
       <nav aria-label="Pagination des cotisations" className="flex items-center gap-3">
         <button className={button} type="button" disabled={cursors.length === 1} onClick={() => setCursors(values => values.slice(0, -1))}>Précédent</button>
         <span>Page {cursors.length}</span>
-        <button className={button} type="button" disabled={!currentPage.nextCursor} onClick={() => setCursors(values => [...values, currentPage.nextCursor])}>Suivant</button>
+        <button className={button} type="button" disabled={!currentPage.nextCursor} onClick={() => {
+          const next = currentPage.nextCursor;
+          if (next) setCursors(values => values.at(-1) === cursor ? [...values, next] : values);
+        }}>Suivant</button>
       </nav>
     </> : <p>{currentSummary.hasEntries ? "Aucun résultat pour les filtres et la nature sélectionnés."
       : "Aucune cotisation individuelle n’a encore été enregistrée pour ce membre."}</p>)}

@@ -54,3 +54,26 @@ Les premières sondes ont conservé le refus gRPC 9 pendant la construction. Les
 **Relecture du brouillon PASS.** Configuration `449b1131-f88a-4664-9193-8301c0406b55` toujours en `DRAFT`, version 4, révision de travail version 4. Aucune fenêtre, révision publiée, réservation voisine ni événement associé. La relecture ne révèle ni publication partielle ni doublon. Le validateur de la configuration renvoie zéro erreur et la devise correspond. La vérification spécifique de la première publication refuse cependant la date du **13 janvier 2026**, antérieure au **13 décembre 2026** dans le calendrier de l’organisation. Le responsable devra choisir une date d’effet admissible avant sa recette. Aucune mutation de publication n’a été exécutée.
 
 Aucun index supplémentaire créé pour OBS21 à OBS26. Les signatures de TRI10 dépendent du choix du modèle de recherche et nécessitent un accord distinct avant création cloud.
+
+## Registre individuel · R1
+
+Deux créations ciblées via Firestore v1 dans `apiikbs/(default)`, groupe `individual_entries`, portée COLLECTION. Aucune suppression ni modification de signature préexistante. L’inventaire de référence est passé de sept à neuf entrées.
+
+| Préexistant | Identifiant | État avant et après |
+| --- | --- | --- |
+| assignment_events | CICAgJiUpoMJ | READY |
+| publication_reservations | CICAgJim14AK | READY |
+| publication_windows | CICAgOjXh4EK | READY |
+| assignment_heads | CICAgJj7z4EK | READY |
+| publication_reservations | CICAgJjF9oIK | READY |
+| publication_revisions | CICAgJiUpoMK | READY |
+| assignments | CICAgJiUsZIK | READY |
+
+| Nouvel index | Identifiant | État R1 |
+| --- | --- | --- |
+| memberId ASC, facets ARRAY_CONTAINS, sortKey ASC | CICAgNi47oMK | READY |
+| memberId ASC, facets ARRAY_CONTAINS, sortKey ASC, dueDate ASC | CICAgNiav4AK | READY |
+
+Les inventaires JSON ordinaux et ordonnés par l’API sont conservés dans le dossier temporaire R1 signalé dans la recette. Les sondes initiales de consultation ont répondu gRPC 9 pendant la construction. [Réception du registre](IKBS-F03-B1c-B2a-RECEPTION.md#r1--index-dev-habilitations-et-obs34)
+
+Les deux index sont passés READY. Le repository Firestore compilé a exécuté six sondes bornées sur un périmètre fictif en DEV, vues synthèse, obligations et facultatifs, chacune avec et sans échéance. Les six ont répondu sans erreur et avec zéro ligne. Inventaires et sonde dans `/tmp/ikbs-b1c-r1.yZ404I/`.

@@ -72,3 +72,73 @@ OBS31 ajoute le retour de chargement et prévient la double génération. OBS32 
 ### RF04-AUTH-FIX-R1
 
 OBS31 PASS définitif. OBS32 FAIL en réception humaine DEV et diagnostic assisté en attente. OBS33 clôturée. G10-01 à G10-04 reçus et G01 à G10 PASS pour le registre individuel. F03-B1c + B2a GO recommandé, en attente d’autorisation de démarrage. Génération financière NO-GO au titre de DT-R3-02. DT-R3-01 et le report d’OBS27 restent suivis. [Réception G10 et diagnostic DEV](IKBS-F03-B1a3-B1b-RECEPTION.md#rf04-auth-fix-r1--réception-g10-et-diagnostic-dev)
+
+### F03-B1c + B2a
+
+Le registre individuel apporte synthèse, listes et détail dans la fiche membre. Le droit financier est séparé de la lecture des membres. Mémoire, émulateur et Chrome qualifient les trois familles. La réception DEV reste conditionnée aux deux index et à une identité déjà habilitée. Génération financière NO-GO. [Contrats et réception](IKBS-F03-B1c-B2a-RECEPTION.md)
+
+### F03-B1c + B2a-R1
+
+Index DEV créés de façon ciblée, avec conservation des sept index historiques. Édition du rôle financier, absence d’onglet sans droit et refus des sessions restreintes vérifiés sur émulateur. L’attribution réelle et la réception authentifiée DEV restent en attente. Génération financière NO-GO. [Résultats R1](IKBS-F03-B1c-B2a-RECEPTION.md#r1--index-dev-habilitations-et-obs34)
+
+Les deux index R1 sont READY. Les six lectures Firestore de contrôle ont réussi. La recette HTTP authentifiée reste en attente d’une intervention du responsable.
+
+### F03-B1c + B2a-R2
+
+Politique RBAC-E13 préparée et qualifiée sur copie isolée. Le droit de lecture financière devient natif, avec conservation des délégations, des rôles personnalisés et des exclusions sensibles et globales. DEV conserve sa politique active. OBS34 attend activation autorisée et réception humaine. [Rapport R2](IKBS-F03-B1c-B2a-R2-EVOLUTION-RBAC.md)
+
+### F03-B1c + B2a-R3
+
+Préflight du patch et consultation de l’environnement DEV effectués. Activation DEV ensuite effectuée. Droit financier effectif et délégable confirmé côté serveur pour AALD. Recette authentifiée et OBS34 ouvertes. Génération financière NO-GO. [Matrice R3](IKBS-F03-B1c-B2a-RECEPTION.md#r3--préflight-dintégration-dev)
+
+### Clôture humaine F03-B1c + B2a-R3
+
+AALD, 14 décembre 2026, 11/11 PASS et RAS. Registre individuel reçu en lecture seule. R1, R2 et R3 validés, OBS34 clôturée, RBAC-E13 permanente. Détail d’une obligation réelle NOT_VERIFIED. DT-R3-01 et DT-R3-02 restent ouvertes, OBS27 et OBS32 indépendantes, TRI10 reportée. Génération financière NO-GO. [Contrôles H1 à H11](IKBS-F03-B1c-B2a-RECEPTION.md#r3--réception-humaine-définitive-du-14-décembre-2026)
+
+### F03-B1d + B2b · Qualification partielle
+
+Le registre individuel reçu après OBS34 demeure le parcours métier disponible. Le socle isolé de génération réutilise B1b et B1c. La consultation des anomalies retient `contributions.generation.anomalies.read`. La réception du lot reste BLOCKED et la génération réelle NO-GO. DT-R3-01 et DT-R3-02 restent ouvertes. [Matrice de qualification](IKBS-F03-B1d-B2b-QUALIFICATION.md)
+
+### F03-B1d + B2b · S2 Sélection et intégration métier
+
+Le moteur isolé sélectionne par configuration, période et périmètre de membres, puis réutilise l'éligibilité historique B1b et le registre B1c. Le mode de publication inconnu reste indéterminé avant tout effet financier. L'aperçu est borné et paginé. La réception S2 et l'arbitrage sur les anciens modes de publication restent ouverts. Génération réelle NO-GO. [Matrice S2 et résultats](IKBS-F03-B1d-B2b-S2-SELECTION-ELIGIBILITE.md)
+
+### F03-B1d + B2b · S3 Orchestration isolée
+
+S2 est reçu sur son périmètre isolé. PUB-LEGACY-01 conserve un résultat indéterminé sans effet financier pour les modes anciens non attestés. S3 introduit l'aperçu global, les segments et le traitement versionné. La réception complète et l'activation restent bloquées par les preuves de cohérence et de concurrence restantes. S4 et B1e-TX attendent un mandat distinct. [Rapport S3](IKBS-F03-B1d-B2b-S3-ORCHESTRATION-TRANSACTIONS.md)
+
+### F03-B1d + B2b · S3-R1 Diagnostic
+
+La réception partielle S3 est conservée. R1 reproduit l'omission d'une fiche validée entre la dernière relecture et la confirmation, ainsi que le verrou résiduel Firestore après SIGKILL avant commit. Le rejeu après commit réussit. La preuve de complétude transactionnelle des writers nécessite un arbitrage. DT-R3-01 et DT-R3-02 restent ouvertes, S4 reste en attente et la génération réelle demeure NO-GO. [Rapport et matrices R1](IKBS-F03-B1d-B2b-S3-R1-COHERENCE-REPRISE.md)
+
+### F03-B1d + B2b · S3-R2 Preuve et récupération isolées
+
+Le jeton d'éligibilité par organisation refuse le cas de confirmation périmée reproduit en R1. La reprise bornée après SIGKILL avant commit a réussi sur la même instance d'émulateur. S3-R2 reste BLOCKED pour réception complète compte tenu des régressions cumulatives et des preuves de concurrence et de charge restantes. DT-R3-01 et DT-R3-02 restent ouvertes. Génération réelle NO-GO. [Rapport et actualisation des matrices](IKBS-F03-B1d-B2b-S3-R2-PREUVE-COHERENCE-RECUPERATION.md)
+
+### F03-B1d + B2b · S3-R3 Qualification isolée
+
+Les scénarios supplémentaires d'initialisation, de cohérence, de contention et de récupération sont documentés. L'architecture R2 reste la référence. Les courses mixtes, les garanties sur les writers déployés et DT-R3-01/02 maintiennent S3 BLOCKED. S4 et B1e-TX attendent un mandat distinct. Génération réelle NO-GO. [Rapport et matrices R3](IKBS-F03-B1d-B2b-S3-R3-QUALIFICATION-EXHAUSTIVE.md)
+
+### F03-B1d + B2b · S3-R4-A Intégrité transactionnelle
+
+R4-A ajoute les preuves des deux ordres de commit et de la concurrence mixte pour les scénarios identifiés, avec protection du registre et du jeton R2. Le patch contient uniquement des tests backend. Les writers et entrelacements encore ouverts sont inventoriés. La réception complète reste BLOCKED. Génération réelle NO-GO. [Rapport et matrice R4-A](IKBS-F03-B1d-B2b-S3-R4-A-INTEGRITE-TRANSACTIONNELLE.md)
+
+### F03-B1d + B2b · S3-R4-A2 Clôture ciblée
+
+A2 qualifie le rollback de l'approbation, la consolidation des appels de preuve SDK, deux positions du scellement et un entrelacement publication/matérialisation avec registre réel. Les variantes encore ouvertes maintiennent R4-A BLOCKED. Les réserves de récupération restent transférées à R4-B sans activation. Génération réelle NO-GO. [Rapport et matrice A2](IKBS-F03-B1d-B2b-S3-R4-A2-CLOTURE-INTEGRITE.md)
+
+## R4-B · suites d'intégrité et récupération
+
+Le bloc R4-B qualifie un Commit Firestore à réponse perdue sur le transport HTTP/2 dans les deux états durables, le retour d’un worker vivant sous un fencing périmé et les reprises après des interruptions de candidat et de segment. Les preuves R4-A incluent l’archive membre, l’observation historique entrelacée et le refus d’un tarif incompatible avec une dette réelle. La réception complète des deux blocs reste BLOCKED. Les réserves de cycle de vie, d’acquisition à RPC lents et de panne réelle du service sont documentées. L’intégration Fastify et l’inventaire des writers déployés demeurent des préconditions. Génération réelle NO-GO. [Matrices et preuves R4-B](IKBS-F03-B1d-B2b-S3-R4-B-RECUPERATION-CLOTURE.md)
+
+## R4-C · intégrité, récupération et charge
+
+Les trois réserves d’intégrité W09, W11 et W15 disposent de mesures ciblées. Le gel du même processus Firestore Emulator et la lecture SDK interrompue sont qualifiés. L’épuisement du budget d’admission pendant un verrou réel reste non vérifié. Les mesures de charge et le plan de première recette sont consolidés dans le rapport R4-C. DT-R3-01 et DT-R3-02 restent ouvertes. S3 reste BLOCKED pour réception complète et la génération réelle NO-GO. [Rapport, matrices et mesures R4-C](IKBS-F03-B1d-B2b-S3-R4-C-QUALIFICATION-FINALE.md)
+
+## S4-PRE · Arrêt avant intégration HTTP
+
+S3-30 et S3-37/GEN-36 ont réussi en qualification isolée. S3-18 échoue lorsqu’un résultat existe déjà au curseur. Le moteur refuse le pas, mais le run persiste en RUNNING sans motif et conserve sa lease. Le raccordement HTTP reste BLOCKED. Génération réelle NO-GO. [Diagnostic et reproduction S4-PRE](IKBS-F03-B1d-B2b-S4-INTEGRATION-RECETTE-ISOLEE.md)
+
+## S4 · Recette isolée prête pour retour humain
+
+S4-PRE-R1 corrige la transition terminale sur résultat contradictoire. Fastify, le RBAC explicite et Next.js sont raccordés dans les copies jetables. Le parcours principal réussit sur Auth et Firestore Emulator et dans Chrome, avec trois obligations de 5 000 XOF et un rejeu sans doublon. La réception humaine est en attente. DEV actif intact, génération réelle NO-GO, B1e-TX hors périmètre. [Intégration et recette](IKBS-F03-B1d-B2b-S4-INTEGRATION-RECETTE-ISOLEE.md)

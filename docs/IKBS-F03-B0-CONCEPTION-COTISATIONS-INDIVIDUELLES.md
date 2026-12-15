@@ -93,3 +93,7 @@ L’idempotence de confirmation associe une clé client à auteur, organisation,
 Voir [historique](IKBS-F03-B0-MODELE-HISTORIQUE-ET-ELIGIBILITE.md), [API](IKBS-F03-B0-CONTRATS-API-WEB-MOBILE.md) et [plan et matrice](IKBS-F03-B0-PLAN-IMPLEMENTATION-ET-QUALIFICATION.md).
 
 **Verdict B0 — conception avec arbitrages résiduels, soumise à réception humaine.**
+
+## Arbitrage PUB-LEGACY-01
+
+Une publication dépourvue de mode attesté reste indéterminée lorsque le mode est nécessaire pour décider de l'éligibilité. Le résultat porte `PUBLICATION_MODE_UNKNOWN` et conserve les références utiles. Aucun effet financier n'est créé. STANDARD exclut une publication HISTORICAL. CATCHUP la traite seulement si les autres preuves permettent l'éligibilité. Le champ absent et la date courante ne suffisent pas à qualifier le mode. Une régularisation exige des preuves, une autorisation distincte et un audit. [Application S3](IKBS-F03-B1d-B2b-S3-ORCHESTRATION-TRANSACTIONS.md#pub-legacy-01)
