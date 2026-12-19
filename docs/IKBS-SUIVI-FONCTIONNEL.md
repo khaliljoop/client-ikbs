@@ -142,3 +142,23 @@ S3-30 et S3-37/GEN-36 ont réussi en qualification isolée. S3-18 échoue lorsqu
 ## S4 · Recette isolée prête pour retour humain
 
 S4-PRE-R1 corrige la transition terminale sur résultat contradictoire. Fastify, le RBAC explicite et Next.js sont raccordés dans les copies jetables. Le parcours principal réussit sur Auth et Firestore Emulator et dans Chrome, avec trois obligations de 5 000 XOF et un rejeu sans doublon. La réception humaine est en attente. DEV actif intact, génération réelle NO-GO, B1e-TX hors périmètre. [Intégration et recette](IKBS-F03-B1d-B2b-S4-INTEGRATION-RECETTE-ISOLEE.md)
+
+## Réception humaine S4 · 18 décembre 2026
+
+S4 est reçu sur la recette isolée, 8/8 PASS. S3 reste partiellement qualifié. B1e-TX est autorisé en copie isolée. Génération réelle NO-GO. [Procès-verbal du 18 décembre 2026](IKBS-F03-B1d-B2b-S4-RECEPTION-HUMAINE.md)
+
+## B1e-TX · Bilan isolé
+
+La qualification ciblée a exercé les créations concurrentes de commissions et de rôles, la matérialisation avec publication et écrivains concurrents, ainsi que la reprise sous verrou réel. La reprise a réussi au troisième appel. L’épuisement du budget nominal, la cause de DT-R3-02 et la preuve opérationnelle des chemins d’écriture externes restent ouverts. B1e et génération réelle NO-GO. [Rapport B1e-TX](IKBS-F03-B1e-TX-QUALIFICATION-TRANSACTIONNELLE.md)
+
+### F03-B1e-PRE · Qualification isolée et décisions restantes
+
+S4 reste reçu à 8/8. REC-13 et B-06 sont clôturés pour le nominal émulateur. PRE a exercé l’arrêt des admissions Fastify, les Commits ambigus et la restauration Firestore dans une seconde instance. DT-R3-02 conserve sa cause historique NOT_VERIFIED. L’attestation DEV en lecture seule et la procédure d’arrêt/reprise sur la topologie opérateur restent à autoriser ou qualifier. B1e-PRE global BLOCKED. B1e et F03-C en attente. Génération financière réelle NO-GO. [Dossier PRE](IKBS-F03-B1e-PRE-PREPARATION-OPERATIONNELLE.md)
+
+### F03-B1e-PRE-R1 · Arrêt multi-processus et attestations
+
+Arrêt de deux Fastify sur émulateur, reprise du seul run autorisé sur une instance sans socket, refus de l’ancien worker, arrêt sur divergence et rapprochement du registre qualifiés en isolation. Collecte brute forfaitaire mensuelle sur un périmètre fictif et restauration complémentaire de 50 documents réussies. Attestations DEV BLOCKED faute d’identité de lecture seule attestée. Acquittement humain et topologie pilote restent à qualifier. DT-R3-02 NOT_VERIFIED pour sa cause historique. Aucune lecture métier DEV. [Dossier PRE-R1](IKBS-F03-B1e-PRE-PREPARATION-OPERATIONNELLE.md#pre-r1--attestations-distantes-et-qualification-opérationnelle)
+
+### F03-B1e-PRE-R2 · Attestations et sélection AALD
+
+Neuf index reçus par preuve administrateur. CLI confirme Firestore Native en nam5, PITR désactivé et zéro programmation de sauvegarde. Règles deny-all concordantes. AALD identifié publiquement sous C8194399. UUID et catalogue privé en attente de session AALD. Recette opérateur préparée, acquittement à remettre. B1e-PRE reste BLOCKED. Génération financière réelle NO-GO. [Dossier PRE-R2](IKBS-F03-B1e-PRE-PREPARATION-OPERATIONNELLE.md#pre-r2--attestations-catalogue-aald-et-recette-opérateur)
