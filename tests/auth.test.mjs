@@ -185,3 +185,58 @@ test("a temporary session goes to password activation before any workspace", () 
   assert.equal(postLoginPath({ session: { passwordChangeRequired: true },
     globalPermissions: [], organizations: [north] }, "/espace/N1234567"), "/activation-compte");
 });
+
+test("a login is usable only after a same-origin session check", async () => {
+  const { loginWithSession } = require(join(compiled, "lib/api/auth.js"));
+  const profile = { user: { id: "recipe" }, organizations: [] };
+  const input = { identifier: "example", password: "fixture" };
+  let sessionStatus = 401;
+  let sessionProfile = profile;
+  let requests = [];
+  const stub = mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(url);
+    assert.equal(options.credentials, "same-origin");
+    if (url.endsWith("/login")) return Response.json(profile);
+    return sessionStatus === 200 ? Response.json(sessionProfile) :
+      Response.json({ error: "SESSION_REQUIRED" }, { status: sessionStatus });
+  });
+  try {
+    await assert.rejects(loginWithSession(input), error =>
+      error instanceof ApiError && error.code === "LOGIN_SESSION_UNAVAILABLE" &&
+      /Identifiants acceptés.*session/u.test(authErrorMessage(error, "login")));
+    assert.deepEqual(requests, ["/api/v1/auth/login", "/api/v1/auth/me"]);
+    requests = [];
+    sessionStatus = 200;
+    assert.deepEqual(await loginWithSession(input), profile);
+    assert.deepEqual(requests, ["/api/v1/auth/login", "/api/v1/auth/me"]);
+    sessionProfile = { ...profile, user: { id: "different" } };
+    await assert.rejects(loginWithSession(input), { code: "LOGIN_SESSION_UNAVAILABLE" });
+    sessionStatus = 503;
+    await assert.rejects(loginWithSession(input), { status: 503 });
+  } finally {
+    stub.mock.restore();
+  }
+});
+
+test("login restores a known nested page only for a current workspace", () => {
+  const profile = { globalPermissions: [], organizations: [north] };
+  const preview = "/espace/N1234567/cotisations/apercu-versement";
+  assert.equal(loginPath(preview), "/login?redirect=" + encodeURIComponent(preview));
+  assert.equal(postLoginPath(profile, preview), preview);
+  assert.equal(postLoginPath(profile, "/espace/S1234567/cotisations/moyens-de-paiement"), "/espace/N1234567");
+  assert.equal(safeReturnPath("/espace/N1234567/cotisations/../roles"), "/");
+});
+
+test("SSR selects the recipe cookie only for the exact loopback development composition", () => {
+  const { sessionCookieName } = require(join(compiled, "lib/auth/session-cookie.js"));
+  const local = { NODE_ENV: "development", NEXT_PUBLIC_IKBS_UNIFIED_RECIPE: "1",
+    NEXT_PUBLIC_APP_URL: "http://127.0.0.1:18421", IKBS_API_ORIGIN: "http://127.0.0.1:18420" };
+  const recipe = sessionCookieName(local);
+  assert.equal(recipe, "__Host-ikbs_recipe_session");
+  assert.equal(sessionCookieHeader([{ value: "x".repeat(43) }], recipe), recipe + "=" + "x".repeat(43));
+  assert.equal(sessionCookieHeader([{ value: "invalid; other=x" }], recipe), undefined);
+  for (const change of [{ NODE_ENV: "production" }, { NEXT_PUBLIC_IKBS_UNIFIED_RECIPE: "" },
+    { NEXT_PUBLIC_APP_URL: "http://localhost:18421" }, { IKBS_API_ORIGIN: "https://other.test" }]) {
+    assert.equal(sessionCookieName({ ...local, ...change }), "__Host-ikbs_session");
+  }
+});

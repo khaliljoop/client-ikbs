@@ -12,12 +12,28 @@ export function getSession(options: RequestInit = {}, origin = "") {
   return apiClient<SessionProfile>("/auth/me", options, origin);
 }
 
+// A successful POST only proves the credentials were accepted. The next request
+// proves the browser can use the cookie before navigating to a protected page.
+export async function loginWithSession(input: { identifier: string; password: string }) {
+  const authenticated = await login(input);
+  try {
+    const session = await getSession();
+    if (session.user.id === authenticated.user.id) return session;
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+  }
+  throw new ApiError(401, "LOGIN_SESSION_UNAVAILABLE", "The new session could not be used");
+}
+
 export function logout() {
   return apiClient<void>("/auth/logout", { method: "POST" });
 }
 
 export function authErrorMessage(error: unknown, action: "login" | "session" | "logout" | "activation"): string {
   if (error instanceof ApiError) {
+    if (error.code === "LOGIN_SESSION_UNAVAILABLE") {
+      return "Identifiants acceptés, mais la session ne peut pas être utilisée. Vérifiez que votre navigateur autorise les cookies pour cette adresse, puis reconnectez-vous.";
+    }
     if (error.code === "PASSWORD_CHANGE_REQUIRED") return "Vous devez définir un mot de passe personnel pour continuer.";
     if (action === "activation") {
       if (error.code === "TEMPORARY_PASSWORD_REUSED") return "Choisissez un mot de passe différent du secret temporaire.";
@@ -33,7 +49,10 @@ export function authErrorMessage(error: unknown, action: "login" | "session" | "
         : "Votre session a expiré.";
       case 403: return error.code === "CSRF_REJECTED" ? "Requête refusée. Rechargez la page et réessayez." : "Accès refusé.";
       case 429: return "Trop de tentatives. Réessayez dans quelques instants.";
-      case 503: return "Le service de connexion est temporairement indisponible.";
+      case 500:
+      case 502:
+      case 503:
+      case 504: return "Le service de connexion est temporairement indisponible.";
     }
   }
   if (action === "activation") return "Impossible de joindre le service d’activation. Réessayez.";

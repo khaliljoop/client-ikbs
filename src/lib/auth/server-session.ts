@@ -3,11 +3,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { getSession } from "../api/auth";
 import { backendOrigin } from "../api/origin";
-import { SESSION_COOKIE, sessionCookieHeader } from "./session-cookie";
+import { sessionCookieName, sessionCookieHeader } from "./session-cookie";
 
 export async function getServerSession() {
   const store = await cookies();
-  const cookie = sessionCookieHeader(store.getAll(SESSION_COOKIE));
+  const name = sessionCookieName(process.env);
+  const cookie = sessionCookieHeader(store.getAll(name), name);
   if (!cookie) return null;
   try {
     return await getSession({ headers: { Cookie: cookie } }, backendOrigin());

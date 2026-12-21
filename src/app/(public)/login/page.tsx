@@ -14,8 +14,11 @@ import {
 } from "react";
 
 import { routes } from "@/config/routes";
-import { authErrorMessage, login } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
+import { authErrorMessage, loginWithSession } from "@/lib/api/auth";
 import { postLoginPath } from "@/lib/auth/workspaces";
+
+const recipeOrigin = process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1" ? process.env.NEXT_PUBLIC_APP_URL : undefined;
 
 export default function LoginPage() {
   const [identifier, setIdentifier] =
@@ -33,16 +36,24 @@ export default function LoginPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending.current) return;
+    if (recipeOrigin && window.location.origin !== recipeOrigin) {
+      setError("Ouvrez la connexion depuis " + recipeOrigin + " puis réessayez.");
+      return;
+    }
     pending.current = true;
     setError("");
     setLoading(true);
     try {
-      const profile = await login({ identifier, password });
+      const profile = await loginWithSession({ identifier, password });
       setPassword("");
       const redirect = new URLSearchParams(window.location.search).get("redirect");
       window.location.replace(postLoginPath(profile, redirect));
     } catch (error) {
-      setError(authErrorMessage(error, "login"));
+      const message = authErrorMessage(error, "login");
+      const unavailable = error instanceof ApiError ? error.status >= 500 : error instanceof TypeError;
+      setError(recipeOrigin && unavailable
+        ? message + " Vérifiez que le backend de recette est démarré avec npm run dev:recipe sur le port 18420."
+        : message);
       pending.current = false;
       setLoading(false);
     }

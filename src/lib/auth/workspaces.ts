@@ -10,6 +10,10 @@ export const memberCategoryAssignmentsRead = "members.categories.assignments.rea
 
 export const contributionConfigurationsRead = "contributions.configurations.read";
 export const contributionConfigurationsManage = "contributions.configurations.manage";
+export const paymentMethodsRead = "contributions.payment-methods.read";
+export const paymentMethodsCreate = "contributions.payment-methods.create";
+export const paymentMethodsUpdate = "contributions.payment-methods.update";
+export const paymentMethodsLifecycle = "contributions.payment-methods.lifecycle";
 export const contributionTypesRead = "contributions.types.read";
 export const contributionTypesManage = "contributions.types.manage";
 export const organizationSettingsRead = "organization.settings.read";
@@ -49,7 +53,7 @@ export function postLoginPath(profile: SessionProfile, requested: string | null)
     } else if (destination === "/dash" || destination === "/dash/organisations") {
       if (global) return destination;
     } else if (destination.startsWith("/espace/")) {
-      if (findWorkspace(profile, destination.slice("/espace/".length))) return destination;
+      if (findWorkspace(profile, destination.split("/")[2])) return destination;
     } else {
       return destination;
     }

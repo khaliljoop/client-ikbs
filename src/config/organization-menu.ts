@@ -1,5 +1,5 @@
 import { Gauge, HandCoins, Layers, Settings, ShieldCheck, Users } from "lucide-react";
-import { contributionConfigurationsRead, contributionTypesRead, memberCategoriesRead, organizationRead, organizationSettingsRead, rolesAssign, rolesManage } from "@/lib/auth/workspaces";
+import { contributionConfigurationsRead, contributionTypesRead, memberCategoriesRead, paymentMethodsRead, organizationRead, organizationSettingsRead, rolesAssign, rolesManage } from "@/lib/auth/workspaces";
 import { organisationRoutes } from "@/config/routes";
 
 export function getOrganizationMenu(organizationCode: string) {
@@ -17,8 +17,15 @@ export function getOrganizationMenu(organizationCode: string) {
       icon: Layers, permissions: ["commissions.read"] },
     { key: "contribution-types", label: "Types de cotisations", href: organisationRoutes.contributionTypes(organizationCode),
       icon: HandCoins, permissions: [contributionTypesRead], section: "Cotisations" },
+    { key: "payment-methods", label: "Moyens de paiement", href: organisationRoutes.paymentMethods(organizationCode),
+      icon: HandCoins, permissions: [paymentMethodsRead], section: "Cotisations" },
     { key: "contribution-configurations", label: "Configurations des cotisations", href: organisationRoutes.contributionConfigurations(organizationCode),
       icon: HandCoins, permissions: [contributionConfigurationsRead], section: "Cotisations" },
+    ...(process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1" ? [{
+      key: "recipe-payment-preview", label: "Aperçu de versement fictif",
+      href: organisationRoutes.dashboard(organizationCode) + "/cotisations/apercu-versement",
+      icon: HandCoins, permissions: ["contributions.payments.preview"], section: "Cotisations",
+    }] : []),
     { key: "roles", label: "Rôles et habilitations", href: organisationRoutes.roles(organizationCode),
       icon: ShieldCheck, permissions: [rolesManage, rolesAssign], section: "Administration" },
     { key: "settings", label: "Paramètres", href: organisationRoutes.settings(organizationCode),
