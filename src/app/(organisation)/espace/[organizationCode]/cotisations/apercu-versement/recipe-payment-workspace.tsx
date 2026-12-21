@@ -7,32 +7,62 @@ import { findWorkspace } from "@/lib/auth/workspaces";
 import { apiClient } from "@/lib/api/client";
 import PaymentPreviewDemo, { type RecipePreview } from "@/app/demo/versements/payment-preview-demo";
 
-function Preview({ organizationId }: { organizationId: string }) {
-  const [result, setResult] = useState<{ recipe?: RecipePreview; error?: string }>();
+type Scenario = { id: string; name: string; scenario?: string };
+
+function MemberPreview({ base, memberId, canConfirm, onSubmissionLock }: {
+  base: string; memberId: string; canConfirm: boolean; onSubmissionLock: (locked: boolean) => void;
+}) {
+  const [data, setData] = useState<RecipePreview>();
+  const [error, setError] = useState("");
+  const endpoint = base + "/members/" + encodeURIComponent(memberId) + "/contributions/payments/preview";
+  async function reload(signal?: AbortSignal) {
+    const current = await apiClient<Omit<RecipePreview, "endpoint">>(endpoint, { signal });
+    if (!signal?.aborted) setData({ ...current, endpoint });
+  }
   useEffect(() => {
     const controller = new AbortController();
-    const base = "/organizations/" + encodeURIComponent(organizationId);
-    async function load() {
-      try {
-        const member = await apiClient<{ id: string }>(base + "/recipe/payment-member", { signal: controller.signal });
-        const endpoint = base + "/members/" + encodeURIComponent(member.id) + "/contributions/payments/preview";
-        const data = await apiClient<Omit<RecipePreview, "endpoint">>(endpoint, { signal: controller.signal });
-        if (!controller.signal.aborted) setResult({ recipe: { ...data, endpoint } });
-      } catch (error) {
-        if (!controller.signal.aborted) setResult({ error: error instanceof Error ? error.message : "L’aperçu est indisponible." });
-      }
-    }
-    void load();
+    void apiClient<Omit<RecipePreview, "endpoint">>(endpoint, { signal: controller.signal }).then(
+      value => { if (!controller.signal.aborted) setData({ ...value, endpoint }); },
+      failure => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Aperçu indisponible."); },
+    );
     return () => controller.abort();
-  }, [organizationId]);
-  if (result?.recipe) return <PaymentPreviewDemo recipe={result.recipe} />;
-  if (result?.error) return <p role="alert">{result.error}</p>;
+  }, [endpoint]);
+  if (data) return <PaymentPreviewDemo recipe={data} canConfirm={canConfirm} reload={reload} onSubmissionLock={onSubmissionLock} />;
+  if (error) return <p role="alert">{error}</p>;
   return <p role="status">Chargement du membre et des obligations fictives…</p>;
+}
+
+function Preview({ organizationId, canConfirm }: { organizationId: string; canConfirm: boolean }) {
+  const [members, setMembers] = useState<Scenario[]>();
+  const [selected, setSelected] = useState<string>();
+  const [locked, setLocked] = useState(false);
+  const [error, setError] = useState("");
+  const base = "/organizations/" + encodeURIComponent(organizationId);
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiClient<{ items: Scenario[] }>(base + "/recipe/payment-member", { signal: controller.signal }).then(
+      value => { if (!controller.signal.aborted) setMembers(value.items); },
+      failure => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Membres indisponibles."); },
+    );
+    return () => controller.abort();
+  }, [base]);
+  const id = selected ?? members?.[0]?.id;
+  if (error) return <p role="alert">{error}</p>;
+  if (!members || !id) return <p role="status">Chargement des scénarios fictifs…</p>;
+  return <>
+    <label className="mx-auto block max-w-4xl px-4 pt-4">Jeu de recette
+      <select value={id} disabled={locked} onChange={event => setSelected(event.target.value)} className="ml-3 rounded-lg border border-ikbs-border bg-background p-2">
+        {members.map(item => <option key={item.id} value={item.id}>{item.name}{item.scenario && " · " + item.scenario}</option>)}
+      </select>
+    </label>
+    <MemberPreview key={id} base={base} memberId={id} canConfirm={canConfirm} onSubmissionLock={setLocked} />
+  </>;
 }
 
 export default function RecipePaymentWorkspace({ code }: { code: string }) {
   const { profile } = useSession();
   const workspace = findWorkspace(profile, code);
   if (!workspace?.permissions.includes("contributions.payments.preview")) return <WorkspaceUnavailable kind="local" />;
-  return <Preview key={profile.user.id + ":" + workspace.id} organizationId={workspace.id} />;
+  const canConfirm = workspace.permissions.includes("contributions.payments.create");
+  return <Preview key={profile.user.id + ":" + workspace.id + ":" + canConfirm} organizationId={workspace.id} canConfirm={canConfirm} />;
 }

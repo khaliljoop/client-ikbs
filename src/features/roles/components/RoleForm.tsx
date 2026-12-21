@@ -19,6 +19,7 @@ const permissionLabels: Record<string, string> = {
   "contributions.configurations.publish.historical": "Autoriser une première publication historique",
   "contributions.configurations.publish": "Publier les configurations de cotisations",
   "contributions.configurations.lifecycle": "Gérer le cycle de vie des cotisations publiées",
+  "contributions.payments.create": "Enregistrer des versements",
   "contributions.payment-methods.read": "Consulter les moyens de paiement",
   "contributions.payment-methods.create": "Créer des moyens de paiement",
   "contributions.payment-methods.update": "Modifier les moyens de paiement",

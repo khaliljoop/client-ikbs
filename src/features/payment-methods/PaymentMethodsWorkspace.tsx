@@ -58,8 +58,9 @@ function Register({ org, name, permissions }: { org: string; name: string; permi
   const { showToast } = useToast();
   const current = result?.filters === filters && result.revision === revision ? result : undefined;
   const data = current?.data;
-  const create = permissions.includes(paymentMethodsCreate), update = permissions.includes(paymentMethodsUpdate);
-  const lifecycle = permissions.includes(paymentMethodsLifecycle);
+  const create = data?.writesEnabled === true && permissions.includes(paymentMethodsCreate);
+  const update = data?.writesEnabled === true && permissions.includes(paymentMethodsUpdate);
+  const lifecycle = data?.writesEnabled === true && permissions.includes(paymentMethodsLifecycle);
   const refresh = () => setRevision(n => n + 1);
 
   useEffect(() => () => pending.current?.abort(), []);

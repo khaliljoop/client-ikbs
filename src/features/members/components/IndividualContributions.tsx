@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/ui/modal/Modal";
 import { getCurrentCategory } from "@/lib/api/member-categories";
-import { contributionFrequencies, registryDetail, registryError, registryPage, registrySummary,
+import { contributionFrequencies, financialStatusLabels, registryDetail, registryError, registryPage, registrySummary,
   type ContributionDetail, type ContributionRow, type RegistryPage, type RegistrySummary } from "@/lib/api/individual-contributions";
 
 const button = "rounded-lg border border-ikbs-border px-3 py-2 disabled:opacity-50";
@@ -41,6 +41,11 @@ function Detail({ org, member, id, dismiss }: { org: string; member: string; id:
           ["Période effective", `${date(result.effectivePeriod.startDate)} – ${date(result.effectivePeriod.endDateExclusive)} (fin exclue)`],
           ["Échéance", date(result.dueDate)], ["Fuseau de référence", result.timeZone],
           ["Montant historique", "amountMinor" in result ? money(result.amountMinor, result.currency) : "Montant libre"],
+          ...(result.financial ? [
+            ["Montant réglé", money(result.financial.paidAmountMinor, result.currency)],
+            ["Solde restant", money(result.financial.remainingAmountMinor, result.currency)],
+            ["État financier", financialStatusLabels[result.financial.financialStatus]],
+          ] : []),
           ["Tarification", result.pricingMode === "BY_CATEGORY" ? "Par catégorie" : "Tarif fixe"],
           ...(result.historicalCategory ? [["Catégorie historique", result.historicalCategory.label]] : []),
           ["Date d’enregistrement", new Date(result.origin.materializedAt).toLocaleString("fr")],
@@ -54,7 +59,9 @@ function SummaryCards({ summary }: { summary: RegistrySummary }) {
   return <div className="grid gap-3 sm:grid-cols-3">
     <section className="rounded-lg border border-ikbs-border p-3">
       <h3 className="font-semibold">Obligations</h3>
-      {totals.length ? totals.map(({ currency, mandatory }) => <p key={currency}>{mandatory.count} · {money(mandatory.amountMinor, currency)}</p>) : <p>0 obligation</p>}
+      {totals.length ? totals.map(({ currency, mandatory }) => <p key={currency}>{mandatory.count} · {money(mandatory.amountMinor, currency)}
+        {mandatory.paidAmountMinor !== undefined && <><br />Réglé {money(mandatory.paidAmountMinor, currency)}</>}
+        {mandatory.remainingAmountMinor !== undefined && <><br />Reste {money(mandatory.remainingAmountMinor, currency)}</>}</p>) : <p>0 obligation</p>}
     </section>
     <section className="rounded-lg border border-ikbs-border p-3">
       <h3 className="font-semibold">Propositions tarifées</h3>
@@ -169,14 +176,19 @@ export default function IndividualContributions({ org, member, canReadCategory }
     </div>}
     {typeof currentSummary === "object" && typeof currentPage === "object" && (currentPage.items.length > 0 ? <>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-        <thead><tr>{["Cotisation", "Type", "Périodicité", "Période", "Montant", "Échéance", "État"].map(label =>
+        <thead><tr>{["Cotisation", "Type", "Périodicité", "Période", "Montant initial", "Échéance", ...(view === "obligations" ? ["Réglé", "Reste à payer", "Statut financier"] : ["État"])].map(label =>
           <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
         <tbody>{currentPage.items.map((row: ContributionRow) => <tr key={row.id} className="border-t border-ikbs-border">
           <td className="p-2">{row.kind === "OBLIGATION" ? <button type="button" className="text-left font-medium underline" onClick={() => setDetail(row.id)}>{row.label}</button> : row.label}</td>
           <td className="p-2">{row.typeLabel}</td><td className="p-2">{contributionFrequencies[row.frequency]}</td>
           <td className="p-2">{date(row.effectivePeriod.startDate)} – {date(row.effectivePeriod.endDateExclusive)} (fin exclue)</td>
           <td className="p-2">{"amountMinor" in row ? money(row.amountMinor, row.currency) : "Montant libre · " + row.currency}</td>
-          <td className="p-2">{date(row.dueDate)}</td><td className="p-2">Actif</td>
+          <td className="p-2">{date(row.dueDate)}</td>
+          {view === "obligations" ? <>
+            <td className="p-2">{row.financial ? money(row.financial.paidAmountMinor, row.currency) : "—"}</td>
+            <td className="p-2">{row.financial ? money(row.financial.remainingAmountMinor, row.currency) : "—"}</td>
+            <td className="p-2">{row.financial ? financialStatusLabels[row.financial.financialStatus] : "Solde indisponible"}</td>
+          </> : <td className="p-2">Actif</td>}
         </tr>)}</tbody>
       </table></div>
       <nav aria-label="Pagination des cotisations" className="flex items-center gap-3">

@@ -8,9 +8,12 @@ export const contributionFrequencies = {
 export type ContributionKind = "OBLIGATION" | "FIXED_OFFER" | "CATEGORY_OFFER" | "FREE_AVAILABILITY";
 type Period = { startDate: string; endDateExclusive: string };
 type Option = { id: string; label: string };
+export const financialStatusLabels = { UNPAID: "Impayée", PARTIALLY_PAID: "Partiellement réglée", PAID: "Soldée" };
+export type FinancialAmounts = { initialAmountMinor: number; paidAmountMinor: number; remainingAmountMinor: number;
+  financialStatus: keyof typeof financialStatusLabels };
 export type ContributionRow = {
   id: string; typeLabel: string; label: string; frequency: keyof typeof contributionFrequencies;
-  effectivePeriod: Period; dueDate: string; businessState: "ACTIVE"; currency: string;
+  effectivePeriod: Period; dueDate: string; businessState: "ACTIVE"; currency: string; financial?: FinancialAmounts;
 } & ({ kind: "FREE_AVAILABILITY" } | { kind: Exclude<ContributionKind, "FREE_AVAILABILITY">; amountMinor: number });
 
 export type ContributionDetail = ContributionRow & {
@@ -20,7 +23,7 @@ export type ContributionDetail = ContributionRow & {
 export type RegistrySummary = {
   hasEntries: boolean; asOf: string; contributionStart: { date: string; timeZone: string | null } | null;
   filterOptions: { types: Option[]; configurations: Option[] };
-  aggregatesByCurrency: { currency: string; mandatory: { count: number; amountMinor: number };
+  aggregatesByCurrency: { currency: string; mandatory: { count: number; amountMinor: number; paidAmountMinor?: number; remainingAmountMinor?: number };
     optional: { pricedCount: number; proposedAmountMinor: number; freeCount: number } }[];
 };
 export type RegistryPage = { items: ContributionRow[]; nextCursor: string | null };

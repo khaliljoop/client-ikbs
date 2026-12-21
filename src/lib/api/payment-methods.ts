@@ -5,7 +5,7 @@ export type MethodInput = { name: string; description: string | null; referenceR
 export type PaymentMethod = MethodInput & {
   id: string; code: string; status: MethodStatus; version: number; createdAt: string; updatedAt: string;
 };
-export type MethodPage = { items: PaymentMethod[]; page: number; limit: number; total: number; totalPages: number };
+export type MethodPage = { items: PaymentMethod[]; page: number; limit: number; total: number; totalPages: number; writesEnabled?: boolean };
 export type MethodFilters = { page: number; limit: number; status: MethodStatus | ""; search: string };
 
 const path = (org: string, id?: string) =>

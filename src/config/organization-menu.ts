@@ -21,11 +21,11 @@ export function getOrganizationMenu(organizationCode: string) {
       icon: HandCoins, permissions: [paymentMethodsRead], section: "Cotisations" },
     { key: "contribution-configurations", label: "Configurations des cotisations", href: organisationRoutes.contributionConfigurations(organizationCode),
       icon: HandCoins, permissions: [contributionConfigurationsRead], section: "Cotisations" },
-    ...(process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1" ? [{
-      key: "recipe-payment-preview", label: "Aperçu de versement fictif",
+    {
+      key: "recipe-payment-preview", label: process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1" ? "Aperçu de versement fictif" : "Versements",
       href: organisationRoutes.dashboard(organizationCode) + "/cotisations/apercu-versement",
       icon: HandCoins, permissions: ["contributions.payments.preview"], section: "Cotisations",
-    }] : []),
+    },
     { key: "roles", label: "Rôles et habilitations", href: organisationRoutes.roles(organizationCode),
       icon: ShieldCheck, permissions: [rolesManage, rolesAssign], section: "Administration" },
     { key: "settings", label: "Paramètres", href: organisationRoutes.settings(organizationCode),
