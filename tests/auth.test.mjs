@@ -240,3 +240,21 @@ test("SSR selects the recipe cookie only for the exact loopback development comp
     assert.equal(sessionCookieName({ ...local, ...change }), "__Host-ikbs_session");
   }
 });
+
+test("separates consultation and preparation while preserving existing preview access", () => {
+  const { canOpenPayments, canPreparePayments, canReadMemberDirectory } = require(join(compiled, "lib/auth/workspaces.js"));
+  for (const permission of ["members.read", "members.write", "members.lifecycle"]) {
+    assert.equal(canReadMemberDirectory(["contributions.payments.read", permission]), true);
+  }
+  assert.equal(canReadMemberDirectory(["organization.read", "contributions.payments.read"]), false);
+  assert.equal(canPreparePayments(["members.write", "contributions.payments.preview"]), false);
+  assert.equal(canOpenPayments(["contributions.payments.read"]), true);
+  assert.equal(canPreparePayments(["contributions.payments.read"]), false);
+  assert.equal(canPreparePayments(["contributions.payments.preview", "members.read"]), true);
+  assert.equal(canOpenPayments(["contributions.payments.create"]), false);
+  assert.equal(canPreparePayments(["contributions.payments.create", "members.read"]), false);
+  assert.equal(canOpenPayments(["contributions.payments.preview"]), false);
+  assert.equal(canOpenPayments(["members.read"]), false);
+  assert.equal(canOpenPayments(["contributions.payments.preview", "members.read"]), true);
+  assert.equal(canOpenPayments(["contributions.payments.preview"], true), true);
+});

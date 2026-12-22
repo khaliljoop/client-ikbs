@@ -1,3 +1,5 @@
+export const roleReadOnlyMessage = "Cette opération est temporairement indisponible. L’application fonctionne actuellement en mode consultation uniquement.";
+
 import { ApiError, apiClient } from "./client";
 
 export interface RoleInput {
@@ -44,6 +46,7 @@ export function deleteRole(id: string, roleId: string) {
 
 export function roleErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === "DEV_RECIPE_READ_ONLY") return roleReadOnlyMessage;
     if (error.code === "ORG_ROLE_IN_USE") return "Ce rôle est encore attribué. Retirez ses affectations avant de le supprimer.";
     if (error.code === "ORG_ROLE_CODE_EXISTS") return "Ce code est déjà utilisé dans cette organisation.";
     if (error.code === "SYSTEM_ROLE_PROTECTED") return "Ce code est réservé à un rôle intégré.";
@@ -101,6 +104,7 @@ export function removeRoleAssignment(id: string, identityId: string, roleId: str
 
 export function assignmentErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === "DEV_RECIPE_READ_ONLY") return roleReadOnlyMessage;
     if (error.code === "ROLE_SELF_ASSIGNMENT") return "Vous ne pouvez pas vous attribuer un rôle.";
     if (error.code === "ROLE_ALREADY_ASSIGNED") return "Ce rôle est déjà attribué.";
     if (error.code === "ACTIVE_MEMBERSHIP_NOT_FOUND") return "Cette appartenance est introuvable ou inactive.";

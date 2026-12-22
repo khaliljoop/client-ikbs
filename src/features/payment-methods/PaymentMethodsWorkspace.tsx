@@ -124,6 +124,7 @@ function Register({ org, name, permissions }: { org: string; name: string; permi
       <div><p className="text-sm text-ikbs-muted">Cotisations · {name}</p><h1 className="text-2xl font-bold">Moyens de paiement</h1></div>
       {create && <Button onClick={() => open({ type: "form", method: null })}>Nouveau moyen</Button>}
     </header>
+    {data?.writesEnabled === false && <p role="status">Catalogue en lecture seule.</p>}
     <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
       event.preventDefault();
       const search = String(new FormData(event.currentTarget).get("search") ?? "").trim();

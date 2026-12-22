@@ -1,6 +1,6 @@
 "use client";
 import { useSession } from "@/components/auth/SessionProvider";
-import { findWorkspace, hasWorkspacePermission } from "@/lib/auth/workspaces";
+import { canOpenPayments, findWorkspace, hasWorkspacePermission } from "@/lib/auth/workspaces";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -46,7 +46,10 @@ export default function OrganizationSidebar({
   );
 
   const permissions = findWorkspace(profile, organizationCode)?.permissions ?? [];
-  const menuItems = getOrganizationMenu(organizationCode).filter((item) => hasWorkspacePermission(permissions, item.permissions));
+  const menuItems = getOrganizationMenu(organizationCode).filter((item) =>
+    item.key === "recipe-payment-preview"
+      ? canOpenPayments(permissions, process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1")
+      : hasWorkspacePermission(permissions, item.permissions));
 
   const activeHref = menuItems
     .map(({ href }) => href)

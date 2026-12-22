@@ -38,3 +38,15 @@ La relecture finale de Firestore Emulator a confirmé l’égalité avec la réf
 ## RBAC-E13 · Évolution du rôle natif
 
 La politique R2 centralise la classification dans le catalogue Fastify. Toute nouvelle permission doit être classée lors de sa définition. Une permission locale explicitement native devient effective pour une appartenance ORGANIZATION_ADMIN active après mise à jour et redémarrage du backend. Les permissions explicites et sensibles suivent leur politique propre. Les permissions globales et les définitions de rôles personnalisés restent distinctes des droits natifs. Les gardes d’activation fonctionnelle restent indépendants. La qualification R2 sur émulateur a précédé l’activation DEV en R3. Le responsable a validé la règle permanente le 14 décembre 2026 après la recette AALD (11/11 PASS). Les migrations de droits et premiers octrois manuels ne sont pas requis. Le critère de réception des futures fonctionnalités est la prise en compte de toute permission classée native avec une appartenance active préexistante après mise à jour de Fastify. [Politique et impact R2](IKBS-F03-B1c-B2a-R2-EVOLUTION-RBAC.md)
+
+### Évolution candidate REAL-03-RBAC-03
+
+Les quatre permissions de gestion du catalogue C2 sont classées natives dans le candidat, avec délégation limitée aux droits effectivement détenus. Les verrous opérationnels restent contrôlés par Fastify. Aucun héritage n’est déclenché par le nom d’un rôle personnalisé et les permissions de plateforme restent séparées. Aperçu de versement conservé en octroi explicite dans l’attente de l’arbitrage. [Rapport de qualification](IKBS-F03-C4-REAL-03-RBAC-03.md)
+
+### Activation DEV du classement C2
+
+Sur F03-C DEV, les quatre droits du catalogue C2 sont maintenant natifs pour les administrateurs d’organisation actifs. La délégation suit les droits détenus et le périmètre local. Le profil de consultation ne permet aucune mutation et l’aperçu reste explicite et désactivé. [Activation et contrôles humains](IKBS-F03-C4-REAL-03-RBAC-03-ACTIVATION.md)
+
+### Règle transversale candidate REAL-03-RBAC-04
+
+Classer explicitement l’héritage, le périmètre et l’administrabilité de chaque permission des futurs modules. Une opération financière ordinaire peut relever de l’administrateur natif actif tout en restant protégée par des verrous opérationnels. Le candidat distingue consultation, préparation et confirmation des versements, et conserve les droits historiques sensibles séparés de la génération ordinaire. Aucun rôle personnalisé ou permission inconnue ne reçoit un héritage par défaut. [Inventaire et qualification](IKBS-F03-C4-REAL-03-RBAC-04.md)

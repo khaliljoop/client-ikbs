@@ -24,7 +24,7 @@ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import DataTable from "@/components/ui/table/DataTable";
 import { organisationRoutes } from "@/config/routes";
 import { completeMemberAdmission, memberMutationError, getMember, listMembers, memberErrorMessage, type DirectoryMember, type MemberSort, type MemberDetail as MemberRecord } from "@/lib/api/members";
-import { findWorkspace, memberCategoriesAssign, memberCategoriesRead, memberCategoryAssignmentsRead, organizationSettingsRead, rolesAssign } from "@/lib/auth/workspaces";
+import { canReadMemberDirectory, findWorkspace, memberCategoriesAssign, memberCategoriesRead, memberCategoryAssignmentsRead, organizationSettingsRead, rolesAssign } from "@/lib/auth/workspaces";
 
 import MemberCategoryAssignmentPanel from "@/features/member-categories/MemberCategoryAssignmentPanel";
 
@@ -299,7 +299,7 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
     if (canAssign) proofDomains.push("category");
     if (workspace.permissions.includes("commissions.members.manage") && workspace.permissions.includes("commissions.read")) proofDomains.push("commission");
   }
-  const canReadDirectory = canWrite || canManageStatus || workspace.permissions.includes("members.read");
+  const canReadDirectory = canReadMemberDirectory(workspace.permissions);
   if (!memberId && !canReadDirectory) return <WorkspaceUnavailable kind="local" />;
   return memberId
     ? <MemberDetail canReadContributions={memberId !== "me" && canReadDirectory && workspace.permissions.includes(individualContributionRead)} proofDomains={proofDomains} key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}

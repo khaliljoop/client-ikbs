@@ -6,7 +6,7 @@ import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import { ApiError, apiClient } from "@/lib/api/client";
 import { listMembers, type DirectoryMember } from "@/lib/api/members";
-import { findWorkspace } from "@/lib/auth/workspaces";
+import { canOpenPayments, canPreparePayments, canReadMemberDirectory, findWorkspace } from "@/lib/auth/workspaces";
 
 const pageSize = 15;
 
@@ -29,7 +29,7 @@ function MemberPreview({ organization, member }: { organization: string; member:
   return result ? <PaymentPreviewDemo recipe={result} operational /> : <p role="status">Chargement des obligations…</p>;
 }
 
-function Directory({ organization }: { organization: string }) {
+function Directory({ organization, previewAvailable }: { organization: string; previewAvailable: boolean }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [member, setMember] = useState("");
@@ -50,7 +50,6 @@ function Directory({ organization }: { organization: string }) {
     setMember("");
   }
   return <div className="mx-auto max-w-4xl space-y-4 px-4 py-6">
-    <h1 className="text-2xl font-semibold">Versements</h1>
     <form onSubmit={search} className="flex flex-wrap items-end gap-2">
       <label>Rechercher un membre
         <input name="search" className="ml-2 rounded border p-2" maxLength={100} />
@@ -71,15 +70,25 @@ function Directory({ organization }: { organization: string }) {
           <button type="button" disabled={page * pageSize >= current.total} onClick={() => { setMember(""); setPage(page + 1); }}>Suivant</button>
         </nav>
       </> : <p>Aucun membre trouvé.</p>}
-    {member && <MemberPreview key={member} organization={organization} member={member} />}
+    {member && previewAvailable && <MemberPreview key={member} organization={organization} member={member} />}
   </div>;
 }
 
 export default function OperationalPaymentWorkspace({ code }: { code: string }) {
   const { profile } = useSession();
   const workspace = findWorkspace(profile, code);
-  if (!workspace || !["contributions.payments.preview", "members.read"].every(permission => workspace.permissions.includes(permission))) {
+  if (!workspace || !canOpenPayments(workspace.permissions)) {
     return <WorkspaceUnavailable kind="local" />;
   }
-  return <Directory key={profile.user.id + ":" + workspace.id} organization={workspace.id} />;
+  const canReadDirectory = canReadMemberDirectory(workspace.permissions);
+  const previewEnabled = profile.operationalCapabilities?.paymentPreview === true;
+  const canPrepare = canPreparePayments(workspace.permissions);
+  return <section className="mx-auto max-w-4xl space-y-4 px-4 py-6">
+    <h1 className="text-2xl font-semibold">Versements</h1>
+    {!previewEnabled && <p role="status">L’aperçu de versement est indisponible dans cet environnement.</p>}
+    {previewEnabled && !canPrepare && <p role="status">Votre compte ne peut pas préparer de versement.</p>}
+    {canReadDirectory
+      ? <Directory key={profile.user.id + ":" + workspace.id} organization={workspace.id} previewAvailable={previewEnabled && canPrepare} />
+      : <p role="status">Votre compte ne dispose pas du droit de sélection dans l’annuaire.</p>}
+  </section>;
 }

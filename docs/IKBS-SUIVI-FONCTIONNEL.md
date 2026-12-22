@@ -162,3 +162,45 @@ Arrêt de deux Fastify sur émulateur, reprise du seul run autorisé sur une ins
 ### F03-B1e-PRE-R2 · Attestations et sélection AALD
 
 Neuf index reçus par preuve administrateur. CLI confirme Firestore Native en nam5, PITR désactivé et zéro programmation de sauvegarde. Règles deny-all concordantes. AALD identifié publiquement sous C8194399. UUID et catalogue privé en attente de session AALD. Recette opérateur préparée, acquittement à remettre. B1e-PRE reste BLOCKED. Génération financière réelle NO-GO. [Dossier PRE-R2](IKBS-F03-B1e-PRE-PREPARATION-OPERATIONNELLE.md#pre-r2--attestations-catalogue-aald-et-recette-opérateur)
+
+### REAL-03-START · Consultation DEV
+
+Fastify et Next.js disponibles en loopback pour la recette humaine AALD à [http://localhost:3000/login](http://localhost:3000/login). Catalogue C2 en lecture seule et mutations métier fermées. Cycle de session qualifié sur Emulator et attributs du cookie vérifiés dans Chrome sur HTTP localhost. Connexion réelle et réception H01 à H06 en attente du propriétaire. [Preuves, commandes et procédure d’arrêt](IKBS-F03-C4-REAL-03-START.md#arbitrage-http-et-mise-à-disposition-effective)
+
+### REAL-03-AUTH-FIX-02 · Connexion DEV F03-C
+
+Le fournisseur historique FIRESTORE_PASSWORD est qualifié sur Emulator et actif dans F03-C en lecture seule. Le conteneur DEV habituel a été arrêté temporairement. La reprise humaine H01 sur F03-C est en attente. [Preuves et retour arrière](IKBS-F03-C4-REAL-03-AUTH-FIX-02.md)
+
+### REAL-03-RBAC-03 · Administration native C2
+
+Candidat qualifié sur banc isolé pour les droits C2 natifs et le traitement du profil de consultation. Les services DEV restent sur la version précédente. La qualification navigateur et l’activation transversale attendent la réception. [Rapport et patches](IKBS-F03-C4-REAL-03-RBAC-03.md)
+
+### REAL-03-RBAC-03 · Activation DEV
+
+Les quatre droits C2 natifs sont actifs dans F03-C DEV. Garde de consultation et verrous conservés. T14 et T16 vérifiés dans Chrome sur contrat isolé. Les huit contrôles de réception AALD restent à reprendre par le propriétaire. [Rapport d’activation](IKBS-F03-C4-REAL-03-RBAC-03-ACTIVATION.md)
+
+### REAL-03-RBAC-04 · Autonomie administrative
+
+Le candidat sépare les trois droits de versement et rend natives les permissions métier validées, sous les verrous de composition inchangés. État humain reçu à 18/23, activation et cinq contrôles restants en attente. [Rapport, inventaire et patches](IKBS-F03-C4-REAL-03-RBAC-04.md)
+
+FIX-01 reste **BLOCKED** sur le reclassement de `members.read`, qui participe aussi à l’autorisation de consulter l’éligibilité individuelle historique. Les 11 tests sur émulateur passent. Chrome confirme l’ouverture de Versements et l’absence du sélecteur pour l’administrateur natif sans ce droit. La recherche positive reste à qualifier après arbitrage. La recette humaine reste à 18/23. [Rapport FIX-01](IKBS-F03-C4-REAL-03-RBAC-04-FIX-01.md)
+
+FIX-02 mutualise l’accès au sélecteur Versements avec l’annuaire. La recherche et la sélection sont vérifiées dans Chrome sur le contrat simulé pour un administrateur natif sans octroi direct. L’éligibilité historique et les verrous financiers gardent leurs conditions. DEV reste sur RBAC-03 et la recette humaine à 18/23. [Rapport FIX-02](IKBS-F03-C4-REAL-03-RBAC-04-FIX-02.md)
+
+RBAC-04 + FIX-02 est activé sur DEV en lecture seule. Recette humaine AALD à 18/23, H05-01 à H05-04 et H06 à recevoir. DT-RBAC-01 ouverte sur la préparation financière. Génération et encaissement restent NO-GO. [Rapport d’activation](IKBS-F03-C4-REAL-03-RBAC-04-ACTIVATION.md)
+
+**REAL-03 clôturé.** Réception humaine définitive 23/23 PASS. H01 3/3, H02 3/3, H03 5/5, H04 5/5, H05 4/4 et H06 3/3. La clarification valide l’absence de confirmation de versement et d’action financière interdite. Non-régressions C2 et Membres PASS. RBAC-04 + FIX-02 reçu définitivement. DT-RBAC-01 demeure ouverte.
+
+REAL-04 prépare l’ouverture ciblée des mutations C2 sur un candidat isolé. L’activation réelle reste bloquée sur la preuve de traçabilité métier et soumise à autorisation distincte. [Rapport REAL-04](IKBS-F03-C4-REAL-04-MOYENS-DE-PAIEMENT.md)
+
+AUDIT-01 qualifie R25 sur Firestore Emulator. REAL-04 est présenté à **28/28 PASS techniques** pour réception. L’activation réelle C2 demeure soumise à autorisation distincte. Consultation et rétention de l’audit à arbitrer. [Rapport AUDIT-01](IKBS-F03-C4-REAL-04-AUDIT-01.md)
+
+REAL-04 + AUDIT-01 reçu techniquement à 28/28. Activation C2 AALD BLOCKED avant autorisation explicite. DT-C2-PERF-01 ouverte pour le coût des lectures avant pagination. [Préflight d’activation](IKBS-F03-C4-REAL-04-ACTIVATION.md)
+
+GO propriétaire reçu pour l’activation C2 limitée à AALD. Le GET authentifié de vérification du pilote reste à recevoir avant intégration. [Rapport d’activation](IKBS-F03-C4-REAL-04-ACTIVATION.md)
+
+REAL-04 + AUDIT-01 activé sur DEV pour AALD uniquement après confirmation du pilote par GET authentifié. Garde générale et verrous financiers maintenus. H01 à H15 en attente de réception. [Rapport d’activation](IKBS-F03-C4-REAL-04-ACTIVATION.md)
+
+F03-REPRISE-01 retient les espèces pour l’encaissement V1 et conserve le catalogue paramétrable. La recette humaine C2 se poursuit en parallèle. Prochain lot proposé sur émulateur, preuve FX22 puis génération STANDARD et relecture du registre. Génération et encaissement réels NO-GO. [Plan de reprise](IKBS-F03-REPRISE-01.md)
+
+F03-GEN-REPRISE qualifie FX22 sur le candidat exact et le chaînage STANDARD jusqu’à la fiche membre dans Chrome sur Firestore Emulator. Preuve limitée à cette composition isolée. FX23 FAIL, ARCH-PERSIST-R2 et B1e-PRE BLOCKED. Génération et encaissement réels NO-GO. [Rapport de qualification](IKBS-F03-GEN-REPRISE.md)

@@ -110,3 +110,12 @@ test("keeps Fastify's refusal of self-assignment visible", async () => {
     fetch.mock.restore();
   }
 });
+
+test("distinguishes the read-only recipe from an RBAC denial", () => {
+  const { ApiError } = require(join(compiled, "lib/api/client.js"));
+  const guarded = new ApiError(403, "DEV_RECIPE_READ_ONLY", "");
+  const forbidden = new ApiError(403, "FORBIDDEN", "");
+  assert.match(roleErrorMessage(guarded), /consultation uniquement/u);
+  assert.match(assignmentErrorMessage(guarded), /consultation uniquement/u);
+  assert.notEqual(roleErrorMessage(guarded), roleErrorMessage(forbidden));
+});

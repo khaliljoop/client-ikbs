@@ -11,13 +11,14 @@ import { useToast } from "@/components/ui/toast/ToastProvider";
 import { deleteRole, listDelegableRolePermissions, listRoles, roleErrorMessage, type OrganizationRole } from "@/lib/api/roles";
 import { findWorkspace, rolesAssign, rolesManage } from "@/lib/auth/workspaces";
 import { organisationRoutes } from "@/config/routes";
+import { roleReadOnlyMessage } from "@/lib/api/roles";
 import RoleAssignments, { MemberRoleAssignment } from "./RoleAssignments";
 import RoleForm, { rolePermissionLabel } from "./RoleForm";
 
 type RoleData = { roles: OrganizationRole[]; delegable: string[] };
 type RoleLoad = { version: number; data?: RoleData; error?: string };
 
-function RoleDefinitions({ organizationId, onChange }: { organizationId: string; onChange: () => void }) {
+function RoleDefinitions({ organizationId, onChange, readOnly }: { organizationId: string; onChange: () => void; readOnly: boolean }) {
   const [version, setVersion] = useState(0);
   const [state, setState] = useState<RoleLoad>();
   const [editing, setEditing] = useState<OrganizationRole | null>();
@@ -68,7 +69,7 @@ function RoleDefinitions({ organizationId, onChange }: { organizationId: string;
   return <section id="roles-personnalises" tabIndex={-1} aria-labelledby="role-definitions-title" className="scroll-mt-24 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="role-definitions-title" className="text-xl font-semibold">Rôles personnalisés</h2>
-      {data && <button type="button" onClick={() => setEditing(null)}
+      {data && !readOnly && <button type="button" onClick={() => setEditing(null)}
         className="rounded-lg bg-ikbs-primary px-4 py-2 font-medium text-white">Créer un rôle</button>}
     </div>
     {deletionError && <p role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm text-red-600">{deletionError}</p>}
@@ -90,13 +91,13 @@ function RoleDefinitions({ organizationId, onChange }: { organizationId: string;
             {role.permissions.map((permission) => <li key={permission}>{rolePermissionLabel(permission)}</li>)}
           </ul> : <span className="text-ikbs-muted">Aucune permission</span> },
       ]}
-      actions={{ enabled: true, items: () => [
+      actions={{ enabled: !readOnly, items: () => [
         { key: "edit", label: "Modifier le rôle", icon: <Pencil size={16} />, onClick: setEditing },
         { key: "delete", label: "Supprimer le rôle", icon: <Trash2 size={16} />, danger: true,
           onClick: (role) => { setDeletionError(undefined); setDeleting(role); } },
       ] }}
     />}
-    {editing !== undefined && data && <RoleForm key={editing ? "edit:" + editing.id : "create"} organizationId={organizationId} role={editing} delegable={data.delegable}
+    {!readOnly && editing !== undefined && data && <RoleForm key={editing ? "edit:" + editing.id : "create"} organizationId={organizationId} role={editing} delegable={data.delegable}
       onClose={() => setEditing(undefined)} onSaved={(saved) => {
         setEditing(undefined);
         // Keep the confirmed response visible even if the read that follows fails.
@@ -110,7 +111,7 @@ function RoleDefinitions({ organizationId, onChange }: { organizationId: string;
         refresh();
         onChange();
       }} />}
-    {deleting && <ConfirmModal open danger loading={busy} title="Supprimer le rôle"
+    {!readOnly && deleting && <ConfirmModal open danger loading={busy} title="Supprimer le rôle"
       message={"Supprimer « " + deleting.name + " » ? Cette action est définitive."}
       confirmLabel="Supprimer" onClose={() => setDeleting(undefined)} onConfirm={() => remove(deleting)} />}
   </section>;
@@ -121,6 +122,7 @@ export default function RoleWorkspace({ code, memberId }: { code: string; member
   const [revision, setRevision] = useState(0);
   const workspace = findWorkspace(profile, code);
   if (!workspace) return <WorkspaceUnavailable kind="local" />;
+  const readOnly = profile.operationalCapabilities?.readOnly === true;
   const canManage = workspace.permissions.includes(rolesManage);
   const canAssign = workspace.permissions.includes(rolesAssign);
   const assignmentKey = profile.user.id + ":" + workspace.id;
@@ -131,19 +133,20 @@ export default function RoleWorkspace({ code, memberId }: { code: string; member
     </nav>
     <h1 className="text-2xl font-bold">Rôles du membre</h1>
     {canAssign ? <MemberRoleAssignment key={assignmentKey + ":" + memberId} organizationId={workspace.id}
-      actorId={profile.user.id} memberId={memberId} />
+      actorId={profile.user.id} memberId={memberId} readOnly={readOnly} />
       : <p role="alert">Votre compte ne peut pas affecter des rôles dans cette organisation.</p>}
   </section>;
   return <section className="min-w-0 space-y-6">
     <h1 className="text-2xl font-bold">Rôles et habilitations</h1>
+    {readOnly && <p role="status">{roleReadOnlyMessage}</p>}
     {!canManage && !canAssign && <p role="alert">Votre compte ne dispose pas des droits nécessaires dans cette organisation.</p>}
     {canManage && canAssign && <a href="#affectations"
       className="inline-flex rounded-lg border border-ikbs-border px-4 py-2 text-sm font-medium text-ikbs-primary hover:bg-ikbs-primary/5">
       Affecter des rôles
     </a>}
-    {canManage && <RoleDefinitions key={"definitions:" + profile.user.id + ":" + workspace.id} organizationId={workspace.id}
+    {canManage && <RoleDefinitions key={"definitions:" + profile.user.id + ":" + workspace.id} organizationId={workspace.id} readOnly={readOnly}
       onChange={() => setRevision((value) => value + 1)} />}
     {canAssign && <RoleAssignments key={"assignments:" + assignmentKey} actorId={profile.user.id}
-      organizationId={workspace.id} revision={revision} canManage={canManage} />}
+      organizationId={workspace.id} revision={revision} canManage={canManage} readOnly={readOnly} />}
   </section>;
 }

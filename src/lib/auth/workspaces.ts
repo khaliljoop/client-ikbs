@@ -64,3 +64,18 @@ export function postLoginPath(profile: SessionProfile, requested: string | null)
   const organizations = accessibleOrganizations(profile);
   return organizations.length === 1 ? "/espace/" + organizations[0].code : workspacePath;
 }
+
+
+export function canReadMemberDirectory(permissions: readonly string[]) {
+  return hasWorkspacePermission(permissions, ["members.read", "members.write", "members.lifecycle"]);
+}
+
+export function canOpenPayments(permissions: readonly string[], synthetic = false) {
+  const preview = permissions.includes("contributions.payments.preview");
+  if (synthetic) return preview;
+  return permissions.includes("contributions.payments.read") || (preview && permissions.includes("members.read"));
+}
+
+export function canPreparePayments(permissions: readonly string[]) {
+  return permissions.includes("members.read") && permissions.includes("contributions.payments.preview");
+}

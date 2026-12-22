@@ -10,12 +10,13 @@ const button = "rounded-lg border border-ikbs-border px-3 py-2 text-sm font-medi
 type Directory = Awaited<ReturnType<typeof listMemberships>>;
 type Assignments = { assigned: string[]; choices: { id: string; name: string }[] };
 
-function SelectedMembership({ organizationId, membership, actorId, revision, canManage }: {
+function SelectedMembership({ organizationId, membership, actorId, revision, canManage, readOnly }: {
   organizationId: string;
   membership: MembershipOption;
   actorId: string;
   revision: number;
   canManage: boolean;
+  readOnly: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const key = revision + ":" + attempt;
@@ -83,12 +84,12 @@ function SelectedMembership({ organizationId, membership, actorId, revision, can
           const label = data.choices.find((role) => role.id === id)?.name ?? id;
           return <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="break-all">{label}</span>
-            <button type="button" className={button} disabled={busy} onClick={() => setRemoval({ id, label })}
-              aria-label={"Retirer " + label}>Retirer</button>
+            {!readOnly && <button type="button" className={button} disabled={busy} onClick={() => setRemoval({ id, label })}
+              aria-label={"Retirer " + label}>Retirer</button>}
           </li>;
         })}
       </ul> : <p className="text-sm text-ikbs-muted">Aucun rôle personnalisé attribué.</p>}
-      {self ? <p className="text-sm text-ikbs-muted">Vous ne pouvez pas vous attribuer un rôle.</p>
+      {readOnly ? null : self ? <p className="text-sm text-ikbs-muted">Vous ne pouvez pas vous attribuer un rôle.</p>
         : available.length ? <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
           event.preventDefault();
           if (selectedRole) void mutate(selectedRole, false);
@@ -109,15 +110,15 @@ function SelectedMembership({ organizationId, membership, actorId, revision, can
           </a></>}
         </p>}
     </>}
-    {removal && <ConfirmModal open danger title="Retirer le rôle"
+    {!readOnly && removal && <ConfirmModal open danger title="Retirer le rôle"
       message={"Retirer « " + removal.label + " » de cette appartenance ?"}
       confirmLabel="Confirmer le retrait" loading={busy} onClose={() => setRemoval(undefined)}
       onConfirm={() => mutate(removal.id, true)} />}
   </section>;
 }
 
-export function MemberRoleAssignment({ organizationId, memberId, actorId }: {
-  organizationId: string; memberId: string; actorId: string;
+export function MemberRoleAssignment({ organizationId, memberId, actorId, readOnly }: {
+  organizationId: string; memberId: string; actorId: string; readOnly: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ attempt: number; membership: MembershipOption | null } |
@@ -137,15 +138,16 @@ export function MemberRoleAssignment({ organizationId, memberId, actorId }: {
     <button type="button" className={button} onClick={() => setAttempt((value) => value + 1)}>Réessayer</button>
   </div>;
   return result.membership
-    ? <SelectedMembership organizationId={organizationId} membership={result.membership} actorId={actorId} revision={0} canManage={false} />
+    ? <SelectedMembership organizationId={organizationId} membership={result.membership} actorId={actorId} revision={0} canManage={false} readOnly={readOnly} />
     : <p role="status">Aucun compte actif avec une appartenance à cette organisation n’est associé à cette fiche.</p>;
 }
 
-export default function RoleAssignments({ organizationId, actorId, revision, canManage }: {
+export default function RoleAssignments({ organizationId, actorId, revision, canManage, readOnly }: {
   organizationId: string;
   actorId: string;
   revision: number;
   canManage: boolean;
+  readOnly: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -222,7 +224,7 @@ export default function RoleAssignments({ organizationId, actorId, revision, can
         </nav>}
       </div>
       {selected ? <SelectedMembership key={selected.identityId} organizationId={organizationId}
-        membership={selected} actorId={actorId} revision={revision} canManage={canManage} />
+        membership={selected} actorId={actorId} revision={revision} canManage={canManage} readOnly={readOnly} />
         : data && data.items.length > 0 && <p className="text-sm text-ikbs-muted">
           Sélectionnez une appartenance active pour consulter, attribuer ou retirer ses rôles.
         </p>}
