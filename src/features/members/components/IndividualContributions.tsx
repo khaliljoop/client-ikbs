@@ -54,27 +54,27 @@ function Detail({ org, member, id, dismiss }: { org: string; member: string; id:
   </Modal>;
 }
 
-function SummaryCards({ summary }: { summary: RegistrySummary }) {
+function SummaryCards({ summary, obligationsOnly }: { summary: RegistrySummary; obligationsOnly: boolean }) {
   const totals = summary.aggregatesByCurrency;
-  return <div className="grid gap-3 sm:grid-cols-3">
+  return <div className={obligationsOnly ? "grid gap-3" : "grid gap-3 sm:grid-cols-3"}>
     <section className="rounded-lg border border-ikbs-border p-3">
       <h3 className="font-semibold">Obligations</h3>
       {totals.length ? totals.map(({ currency, mandatory }) => <p key={currency}>{mandatory.count} · {money(mandatory.amountMinor, currency)}
         {mandatory.paidAmountMinor !== undefined && <><br />Réglé {money(mandatory.paidAmountMinor, currency)}</>}
         {mandatory.remainingAmountMinor !== undefined && <><br />Reste {money(mandatory.remainingAmountMinor, currency)}</>}</p>) : <p>0 obligation</p>}
     </section>
-    <section className="rounded-lg border border-ikbs-border p-3">
+    {!obligationsOnly && <><section className="rounded-lg border border-ikbs-border p-3">
       <h3 className="font-semibold">Propositions tarifées</h3>
       {totals.length ? totals.map(({ currency, optional }) => <p key={currency}>{optional.pricedCount} · {money(optional.proposedAmountMinor, currency)}</p>) : <p>0 proposition</p>}
     </section>
     <section className="rounded-lg border border-ikbs-border p-3">
       <h3 className="font-semibold">Disponibilités à montant libre</h3>
       {totals.length ? totals.map(({ currency, optional }) => <p key={currency}>{optional.freeCount} · {currency}</p>) : <p>0 disponibilité</p>}
-    </section>
+    </section></>}
   </div>;
 }
 
-export default function IndividualContributions({ org, member, canReadCategory }: { org: string; member: string; canReadCategory: boolean }) {
+export default function IndividualContributions({ org, member, canReadCategory, obligationsOnly = false }: { org: string; member: string; canReadCategory: boolean; obligationsOnly?: boolean }) {
   const [filters, setFilters] = useState("");
   const [view, setView] = useState<View>("obligations");
   const [offer, setOffer] = useState<"FIXED_OFFER" | "CATEGORY_OFFER">("FIXED_OFFER");
@@ -159,11 +159,11 @@ export default function IndividualContributions({ org, member, canReadCategory }
         <button className={button} type="reset">Réinitialiser</button>
       </div>
     </form>
-    {typeof currentSummary === "object" && <SummaryCards summary={currentSummary} />}
-    <div role="group" aria-label="Nature des cotisations" className="flex flex-wrap gap-2">
+    {typeof currentSummary === "object" && <SummaryCards summary={currentSummary} obligationsOnly={obligationsOnly} />}
+    {!obligationsOnly && <div role="group" aria-label="Nature des cotisations" className="flex flex-wrap gap-2">
       {Object.entries(views).map(([key, label]) => <button key={key} type="button" className={button + (view === key ? " font-semibold bg-ikbs-primary/10" : "")}
         aria-pressed={view === key} onClick={() => { setView(key as View); resetPage(); }}>{label}</button>)}
-    </div>
+    </div>}
     {view === "priced" && <label className="flex flex-wrap items-center gap-2">Tarification
       <select className={input} value={offer} onChange={event => { setOffer(event.target.value as typeof offer); resetPage(); }}>
         <option value="FIXED_OFFER">Tarif fixe</option><option value="CATEGORY_OFFER">Par catégorie</option>
@@ -174,7 +174,7 @@ export default function IndividualContributions({ org, member, canReadCategory }
       <p role="alert">{typeof currentSummary === "string" ? currentSummary : typeof currentPage === "string" ? currentPage : ""}</p>
       <button className={button} type="button" onClick={() => { resetPage(); setAttempt(value => value + 1); }}>Réessayer</button>
     </div>}
-    {typeof currentSummary === "object" && typeof currentPage === "object" && (currentPage.items.length > 0 ? <>
+    {(obligationsOnly || typeof currentSummary === "object") && typeof currentPage === "object" && (currentPage.items.length > 0 ? <>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead><tr>{["Cotisation", "Type", "Périodicité", "Période", "Montant initial", "Échéance", ...(view === "obligations" ? ["Réglé", "Reste à payer", "Statut financier"] : ["État"])].map(label =>
           <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
@@ -199,8 +199,8 @@ export default function IndividualContributions({ org, member, canReadCategory }
           if (next) setCursors(values => values.at(-1) === cursor ? [...values, next] : values);
         }}>Suivant</button>
       </nav>
-    </> : <p>{currentSummary.hasEntries ? "Aucun résultat pour les filtres et la nature sélectionnés."
-      : "Aucune cotisation individuelle n’a encore été enregistrée pour ce membre."}</p>)}
+    </> : <p>{typeof currentSummary === "object" && currentSummary.hasEntries ? "Aucun résultat pour les filtres et la nature sélectionnés."
+      : obligationsOnly ? "Aucune obligation trouvée pour ce membre avec les filtres actuels." : "Aucune cotisation individuelle n’a encore été enregistrée pour ce membre."}</p>)}
     {detail && <Detail key={detail} org={org} member={member} id={detail} dismiss={() => setDetail(undefined)} />}
   </section>;
 }

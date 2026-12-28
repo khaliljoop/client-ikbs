@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import DataTable from "@/components/ui/table/DataTable";
@@ -11,7 +12,7 @@ import { configurationError, fieldClass, issueMessage, maxCivil, minCivil } from
 const clamps: Record<string, string> = { LAST_DAY_OF_MONTH: "Dernier jour du mois", EFFECTIVE_START: "Début effectif" };
 type CalendarResult = { from: string; to: string; items: CalendarOccurrence[]; next: string | null };
 
-export default function ConfigurationChecks({ org, record, dirty, onVerified, onDeadlineIssue }: { org: string; record: Configuration; dirty: boolean; onVerified?: (validation: ConfigurationValidation | undefined) => void; onDeadlineIssue?: () => void }) {
+export default function ConfigurationChecks({ org, record, dirty, onVerified, onDeadlineIssue, generationHref }: { org: string; record: Configuration; dirty: boolean; onVerified?: (validation: ConfigurationValidation | undefined) => void; onDeadlineIssue?: () => void; generationHref?: string }) {
   const [validation, setValidation] = useState<ConfigurationValidation>();
   const [validationError, setValidationError] = useState("");
   const [calendarError, setCalendarError] = useState("");
@@ -117,5 +118,6 @@ export default function ConfigurationChecks({ org, record, dirty, onVerified, on
         {current.next && <Button type="button" variant="outline" disabled={!!busy} onClick={() => void preview(true)}>Charger la suite</Button>}
       </>}
     </section>
+    {generationHref && !dirty && <Link href={generationHref} className="inline-block rounded-lg border border-ikbs-border px-3 py-2 font-medium">Génération des cotisations</Link>}
   </div>;
 }

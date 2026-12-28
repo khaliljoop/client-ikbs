@@ -106,6 +106,7 @@ export default function ConfigurationsWorkspace({ code, mode, id }: { code: stri
   const access: ConfigurationAccess = { org: workspace.id, href: organisationRoutes.contributionConfigurations(workspace.code),
     canManage, canReadTypes, canReadCategories, settingsHref,
     canReadCommissions: workspace.permissions.includes("commissions.read"),
+    generationHref: organisationRoutes.contributionGeneration(workspace.code),
     canPreview: workspace.permissions.includes("contributions.configurations.targeting.preview"),
     canPublish: canManage && workspace.permissions.includes("contributions.configurations.publish"),
     canPublishHistorically: workspace.permissions.includes("contributions.configurations.publish.historical"),

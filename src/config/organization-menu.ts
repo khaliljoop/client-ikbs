@@ -1,4 +1,4 @@
-import { Gauge, HandCoins, Layers, Settings, ShieldCheck, Users } from "lucide-react";
+import { CalendarCheck, Gauge, HandCoins, Layers, Settings, ShieldCheck, Users } from "lucide-react";
 import { contributionConfigurationsRead, contributionTypesRead, memberCategoriesRead, paymentMethodsRead, organizationRead, organizationSettingsRead, rolesAssign, rolesManage } from "@/lib/auth/workspaces";
 import { organisationRoutes } from "@/config/routes";
 
@@ -21,6 +21,8 @@ export function getOrganizationMenu(organizationCode: string) {
       icon: HandCoins, permissions: [paymentMethodsRead], section: "Cotisations" },
     { key: "contribution-configurations", label: "Configurations des cotisations", href: organisationRoutes.contributionConfigurations(organizationCode),
       icon: HandCoins, permissions: [contributionConfigurationsRead], section: "Cotisations" },
+    { key: "contribution-generation", label: "Génération des cotisations", href: organisationRoutes.contributionGeneration(organizationCode),
+      icon: CalendarCheck, permissions: [contributionConfigurationsRead], section: "Cotisations" },
     {
       key: "recipe-payment-preview", label: process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1" ? "Aperçu de versement fictif" : "Versements",
       href: organisationRoutes.dashboard(organizationCode) + "/cotisations/apercu-versement",

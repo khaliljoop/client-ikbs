@@ -204,3 +204,19 @@ REAL-04 + AUDIT-01 activé sur DEV pour AALD uniquement après confirmation du p
 F03-REPRISE-01 retient les espèces pour l’encaissement V1 et conserve le catalogue paramétrable. La recette humaine C2 se poursuit en parallèle. Prochain lot proposé sur émulateur, preuve FX22 puis génération STANDARD et relecture du registre. Génération et encaissement réels NO-GO. [Plan de reprise](IKBS-F03-REPRISE-01.md)
 
 F03-GEN-REPRISE qualifie FX22 sur le candidat exact et le chaînage STANDARD jusqu’à la fiche membre dans Chrome sur Firestore Emulator. Preuve limitée à cette composition isolée. FX23 FAIL, ARCH-PERSIST-R2 et B1e-PRE BLOCKED. Génération et encaissement réels NO-GO. [Rapport de qualification](IKBS-F03-GEN-REPRISE.md)
+
+F03-GEN-REPRISE-02 qualifie la composition F03-C isolée sur Emulator et dans Chrome, I01 à I18 PASS. Patch de qualification limité aux tests. Les écritures et les services DEV restent inchangés. [Rapport de qualification F03-C](IKBS-F03-GEN-REPRISE-02.md)
+
+F03-GEN-TRANSACTION-01 reproduit FX23 HTTP 200/500 dans la lecture d’historique, avec un seul événement durable et sans correction de production. PERSIST-05 et PERSIST-06 PASS dans les périmètres Emulator qualifiés. B02, ARCH-PERSIST-R2 et B1e-PRE restent BLOCKED. [Rapport transactionnel](IKBS-F03-GEN-TRANSACTION-01.md)
+
+REAL-05-PREP-01 qualifie sur Emulator l’initialisation séparée et idempotente des projections nouvelles, le rapprochement en lecture seule et les lectures HTTP. Le mode opérationnel et la preuve réelle d’absence de paiement restent à arbitrer. [Rapport et preuves](IKBS-F03-C4-REAL-05-PREP-01.md)
+
+F03-OPERATIONNEL-01 raccorde la sélection Versements au registre d’obligations Fastify en lecture seule. Les soldes absents sont signalés explicitement. Les scénarios Chrome sur DTO fictifs sont qualifiés. La réception DEV et les écritures financières restent en attente. [Livraison et captures](IKBS-F03-OPERATIONNEL-01.md)
+
+F03-OPERATIONNEL-02 raccorde le calendrier publié, l’inspection d’éligibilité et la génération synthétique au détail des configurations. Le parcours Chrome avec Firestore Emulator crée trois obligations fictives et les retrouve dans le registre et Versements. Le patch backend cible la consolidation ARCH-03. Diagnostic DEV et opérations financières réelles restent fermés. [Livraison et captures](IKBS-F03-OPERATIONNEL-02.md)
+
+F03-OPERATIONNEL-03 consolide OPERATIONNEL-02 sur ARCH-03. La recette humaine DEV rapporte un registre 2026 vide pour le membre sélectionné. Les métadonnées de neuf index DEV ont été lues, dont deux signatures du pilote confirmées READY. Le diagnostic métier reste BLOCKED par la couverture des requêtes, l’IAM effectif et le créneau stable. [Consolidation et préflight](IKBS-F03-OPERATIONNEL-03.md)
+
+F03-OPERATIONNEL-05 ajoute le menu indépendant Génération des cotisations et la présélection depuis une configuration. Navigation, habilitations et états indisponibles vérifiés dans Chrome avec des DTO fictifs. La création de l’index pilote a reçu HTTP 403. La bascule Docker et le diagnostic métier DEV restent BLOCKED. [Livraison et matrice de réception](IKBS-F03-OPERATIONNEL-05.md)
+
+F03-OPERATIONNEL-06 reçoit en DEV le menu indépendant et la sélection de Natte bi. Le plan D-date reste bloqué par le tri descendant de l’index créé. Les occurrences DEV et le diagnostic métier restent à vérifier. [Preuves et actions opérateur](IKBS-F03-OPERATIONNEL-06.md)

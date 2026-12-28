@@ -34,6 +34,7 @@ export interface ConfigurationAccess {
   canPublish: boolean;
   canPublishHistorically: boolean;
   canLifecycle: boolean;
+  generationHref: string;
   settingsHref?: string;
 }
 const steps = ["Informations générales", "Périodicité et calendrier", "Tarification", "Ciblage des membres", "Vérification", "Publication"];
@@ -400,7 +401,7 @@ function Editor({ access, initial }: { access: ConfigurationAccess; initial?: Co
           <PriceSummary value={record.draft.pricing} canReadCategories={canReadCategories} digits={catalogue?.find(entry => entry.code === record.draft.pricing?.currencyCode)?.minorUnitDigits} />
           <TargetSummary value={savedTarget} canReadCategories={canReadCategories} canReadCommissions={access.canReadCommissions} />
         </div>}
-        {record ? <ConfigurationChecks key={[record.id, record.version, record.draft.draftVersion].join(":")} org={org} record={record} dirty={dirty || stale} onVerified={setValidation} onDeadlineIssue={editable && !busy ? openDeadline : undefined} />
+        {record ? <ConfigurationChecks key={[record.id, record.version, record.draft.draftVersion].join(":")} org={org} record={record} dirty={dirty || stale} generationHref={record.status === "DRAFT" ? undefined : access.generationHref + "?" + new URLSearchParams({ configuration: record.id })} onVerified={setValidation} onDeadlineIssue={editable && !busy ? openDeadline : undefined} />
           : <p>Enregistrez le brouillon pour consulter la validation et le calendrier.</p>}
         {step === 5 && publicationAction && <div className="space-y-2">
           {historicalFirst && <p>La date de début est passée. La publication historique conserve les dates affichées et ne crée aucune dette.</p>}
