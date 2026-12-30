@@ -282,3 +282,11 @@ Réception visuelle du véritable client acquise dans AALD. Calendrier DEV BLOCK
 ### RM06-A-SWITCH
 
 Bascule Docker du dist minimal PASS. Les 197 empreintes servies concordent. Santé 200, calendrier anonyme 401 et profil financier fermé préservé. La recette authentifiée des deux intervalles et la réception visuelle post-bascule sont en attente du propriétaire. OPERATIONNEL-12 et OPERATIONNEL-13D restent BLOCKED, RM06-B en attente. [Rapport](IKBS-F03-REPRISE-METIER-06A-SWITCH.md)
+
+### Réception RM06-A et qualification RM06-B
+
+SWITCH-G09 et SWITCH-G10 PASS sur réception humaine AALD. Décembre est conforme dans le calendrier complet. Recherche isolée de décembre NOT_VERIFIED. RM06-B confirme sur Emulator trois obligations pour 4 000 XOF, le rejeu de génération, Option B et un solde de 1 500 XOF acquitté en deux versements Chrome. Qualification navigateur PARTIAL pour les boutons de génération. Admission DEV BLOCKED. OPERATIONNEL-12 et OPERATIONNEL-13D restent BLOCKED. [RM06-B](IKBS-F03-REPRISE-METIER-06B.md) · [Guide utilisateur](IKBS-GUIDE-UTILISATEUR-COTISATIONS-VERSEMENTS.md)
+
+### RM06-B-FINALISATION
+
+La chaîne sur données synthétiques Firestore Emulator passe dans la composition unique. Chrome a publié, inspecté, préparé et confirmé la génération, puis affiché son historique. Une preuve devenue obsolète a été refusée. Après l’étape Option B séparée, les deux versements ont soldé l’obligation. OBS39 et OBS40 sont corrigées dans le candidat isolé. L’adaptateur d’exploitation Option B et l’admission DEV restent BLOCKED. Aucun changement des services ou du dist actif. [Rapport](IKBS-F03-REPRISE-METIER-06B-FINALISATION.md)
