@@ -12,7 +12,7 @@ after(() => rmSync(compiled, { recursive: true, force: true }));
 execFileSync(process.execPath, [
   require.resolve("typescript/bin/tsc"), "--target", "ES2022", "--module", "commonjs", "--skipLibCheck",
   "--rootDir", "src", "--outDir", compiled,
-  "src/lib/api/auth.ts", "src/lib/auth/redirect.ts", "src/lib/auth/session-cookie.ts", "src/lib/auth/workspaces.ts",
+  "src/lib/api/auth.ts", "src/lib/api/individual-contributions.ts", "src/lib/auth/redirect.ts", "src/lib/auth/session-cookie.ts", "src/lib/auth/workspaces.ts",
 ]);
 
 const { authErrorMessage, login, getSession, logout } = require(join(compiled, "lib/api/auth.js"));
@@ -249,6 +249,8 @@ test("separates consultation and preparation while preserving existing preview a
   assert.equal(canReadMemberDirectory(["organization.read", "contributions.payments.read"]), false);
   assert.equal(canPreparePayments(["members.write", "contributions.payments.preview"]), false);
   assert.equal(canOpenPayments(["contributions.payments.read"]), true);
+  assert.equal(canOpenPayments(["contributions.obligations.read"]), true);
+  assert.equal(canOpenPayments(["organization.read"]), false);
   assert.equal(canPreparePayments(["contributions.payments.read"]), false);
   assert.equal(canPreparePayments(["contributions.payments.preview", "members.read"]), true);
   assert.equal(canOpenPayments(["contributions.payments.create"]), false);
@@ -257,4 +259,34 @@ test("separates consultation and preparation while preserving existing preview a
   assert.equal(canOpenPayments(["members.read"]), false);
   assert.equal(canOpenPayments(["contributions.payments.preview", "members.read"]), true);
   assert.equal(canOpenPayments(["contributions.payments.preview"], true), true);
+});
+
+test("confirmation remains separate from access to Versements", () => {
+  const { canConfirmPayments, canOpenPayments } = require(join(compiled, "lib/auth/workspaces.js"));
+  const read = ["organization.read", "members.read", "contributions.obligations.read"];
+  const write = [...read, "contributions.payments.preview", "contributions.payments.create"];
+  const enabled = { readOnly: false, paymentPreview: true, paymentConfirmation: true };
+  assert.equal(canOpenPayments(read), true);
+  assert.equal(canConfirmPayments(read, enabled), false);
+  assert.equal(canConfirmPayments(write, undefined), false);
+  for (const change of [{ readOnly: true }, { paymentPreview: false }, { paymentConfirmation: false }]) {
+    assert.equal(canConfirmPayments(write, { ...enabled, ...change }), false);
+  }
+  assert.equal(canConfirmPayments(write, enabled), true);
+});
+
+test("contribution filters reject mixed period modes and empty or inverted exclusive ranges", () => {
+  const { contributionFilterErrors, registryError } = require(join(compiled, "lib/api/individual-contributions.js"));
+  const filters = (mode, query) => contributionFilterErrors(mode, new URLSearchParams(query));
+  assert.deepEqual(filters("year", "year=2026&dueFrom=2026-12-31&dueToExclusive=2027-01-01"), {});
+  assert.deepEqual(filters("interval", "periodFrom=2026-12-01&periodToExclusive=2027-01-01"), {});
+  assert.ok(filters("year", "year=2026&periodFrom=2026-12-01").period);
+  assert.ok(filters("interval", "year=2026").period);
+  assert.ok(filters("interval", "periodFrom=2026-12-01&periodToExclusive=2026-12-01").period);
+  assert.ok(filters("interval", "periodFrom=2027-01-01&periodToExclusive=2026-12-01").period);
+  assert.ok(filters("year", "dueFrom=2026-12-31&dueToExclusive=2026-12-31").due);
+  assert.ok(filters("interval", "dueFrom=2027-01-01&dueToExclusive=2026-12-31").due);
+  assert.match(registryError(new ApiError(400, "INVALID_CONTRIBUTION_CURSOR", "", null)), /première page/);
+  assert.match(registryError(new ApiError(400, "INVALID_CONTRIBUTION_QUERY", "", null)), /filtres/);
+  assert.match(registryError(new ApiError(503, "CONTRIBUTION_REGISTRY_UNAVAILABLE", "", null)), /Impossible de lire/);
 });

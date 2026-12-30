@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { useSession } from "@/components/auth/SessionProvider";
+import { contributionTypesRead, contributionConfigurationsRead } from "@/lib/auth/workspaces";
+import { listContributionTypes } from "@/lib/api/contribution-types";
+import { listConfigurations } from "@/lib/api/contribution-configurations";
 import Modal from "@/components/ui/modal/Modal";
 import { getCurrentCategory } from "@/lib/api/member-categories";
-import { contributionFrequencies, financialStatusLabels, registryDetail, registryError, registryPage, registrySummary,
-  type ContributionDetail, type ContributionRow, type RegistryPage, type RegistrySummary } from "@/lib/api/individual-contributions";
+import { contributionFilterErrors, contributionFrequencies, financialStatusLabels, registryDetail, registryError, registryPage, registrySummary,
+  type ContributionFilterErrors, type ContributionFilterMode, type ContributionDetail, type ContributionRow, type RegistryPage, type RegistrySummary } from "@/lib/api/individual-contributions";
 
 const button = "rounded-lg border border-ikbs-border px-3 py-2 disabled:opacity-50";
 const input = "rounded-lg border border-ikbs-border bg-ikbs-card px-3 py-2";
@@ -20,6 +24,53 @@ const money = (minor: number, currency: string) => {
   const fraction = (amount % divisor).toString().padStart(digits, "0");
   return format.formatToParts(amount / divisor).map(part => part.type === "fraction" ? fraction : part.value).join("");
 };
+
+async function cataloguePages<T extends { id: string; organizationId: string }>(
+  org: string, load: (page: number) => Promise<{ items: T[]; totalPages: number }>,
+) {
+  const items = new Map<string, T>();
+  for (let page = 1; page <= 100; page++) {
+    const result = await load(page);
+    for (const item of result.items) {
+      if (item.organizationId !== org) throw new Error("Catalogue hors périmètre");
+      items.set(item.id, item);
+    }
+    if (page >= result.totalPages) return [...items.values()];
+  }
+  throw new Error("Catalogue incomplet");
+}
+
+type FilterOption = { id: string; label: string; typeId?: string };
+type Catalogue = { options: FilterOption[] } | { failed: true };
+
+function useCatalogue(org: string, allowed: boolean, kind: "types" | "configurations", retry: number) {
+  const key = JSON.stringify([org, allowed, kind, retry]);
+  const [state, setState] = useState<{ key: string; result: Catalogue }>();
+  useEffect(() => {
+    if (!allowed) return;
+    const request = new AbortController();
+    const signal = request.signal;
+    const load: Promise<FilterOption[]> = kind === "types"
+      ? cataloguePages(org, page => listContributionTypes(org, { page, limit: 100, status: "", search: "" }, signal))
+        .then(items => items.map(item => ({ id: item.id, label: item.name })))
+      : cataloguePages(org, page => listConfigurations(org, { page, limit: 100 }, signal))
+        .then(items => items.map(item => ({ id: item.id, label: item.name, typeId: item.contributionTypeId })));
+    void load.then(
+      options => { if (!signal.aborted) setState({ key, result: { options } }); },
+      () => { if (!signal.aborted) setState({ key, result: { failed: true } }); },
+    );
+    return () => request.abort();
+  }, [org, allowed, kind, key]);
+  return allowed && state?.key === key ? state.result : undefined;
+}
+
+function combineOptions(catalogue: Catalogue | undefined, historical: FilterOption[] = []) {
+  const options = new Map(historical.map(item => [item.id, item]));
+  if (catalogue && "options" in catalogue) {
+    for (const item of catalogue.options) options.set(item.id, item);
+  }
+  return [...options.values()];
+}
 
 function Detail({ org, member, id, dismiss }: { org: string; member: string; id: string; dismiss: () => void }) {
   const [result, setResult] = useState<ContributionDetail | string>();
@@ -75,6 +126,18 @@ function SummaryCards({ summary, obligationsOnly }: { summary: RegistrySummary; 
 }
 
 export default function IndividualContributions({ org, member, canReadCategory, obligationsOnly = false }: { org: string; member: string; canReadCategory: boolean; obligationsOnly?: boolean }) {
+  const { profile } = useSession();
+  const permissions = profile.organizations.find(organization => organization.id === org)?.permissions ?? [];
+  const canReadTypes = permissions.includes(contributionTypesRead);
+  const canReadConfigurations = permissions.includes(contributionConfigurationsRead);
+  const [catalogueRetry, retryCatalogues] = useState(0);
+  const types = useCatalogue(org, canReadTypes, "types", catalogueRetry);
+  const configurations = useCatalogue(org, canReadConfigurations, "configurations", catalogueRetry);
+  const [typeId, setTypeId] = useState("");
+  const [configurationId, setConfigurationId] = useState("");
+  const [mode, setMode] = useState<ContributionFilterMode>("year");
+  const [filterErrors, setFilterErrors] = useState<ContributionFilterErrors>({});
+  const errorId = useId();
   const [filters, setFilters] = useState("");
   const [view, setView] = useState<View>("obligations");
   const [offer, setOffer] = useState<"FIXED_OFFER" | "CATEGORY_OFFER">("FIXED_OFFER");
@@ -82,7 +145,11 @@ export default function IndividualContributions({ org, member, canReadCategory, 
   const [detail, setDetail] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [category, setCategory] = useState<string>();
-  const [options, setOptions] = useState<RegistrySummary["filterOptions"]>();
+  const [historical, setHistorical] = useState<RegistrySummary["filterOptions"]>();
+  const typeOptions = combineOptions(types, historical?.types);
+  const allConfigurations = combineOptions(configurations, historical?.configurations);
+  const configurationOptions = allConfigurations.filter(item => !typeId || item.typeId === typeId);
+  const selectedConfiguration = configurationOptions.some(item => item.id === configurationId) ? configurationId : "";
   const [summary, setSummary] = useState<{ key: string; value: RegistrySummary | string }>();
   const [page, setPage] = useState<{ key: string; value: RegistryPage | string }>();
   const cursor = cursors.at(-1);
@@ -104,7 +171,7 @@ export default function IndividualContributions({ org, member, canReadCategory, 
     void registrySummary(org, member, filters, request.signal).then(value => {
       if (request.signal.aborted) return;
       setSummary({ key: summaryKey, value });
-      if (!filters) setOptions(value.filterOptions);
+      if (!filters) setHistorical(value.filterOptions);
     }, error => {
       if (!request.signal.aborted) setSummary({ key: summaryKey, value: registryError(error) });
     });
@@ -139,21 +206,74 @@ export default function IndividualContributions({ org, member, canReadCategory, 
       event.preventDefault();
       const next = new URLSearchParams();
       for (const [key, value] of new FormData(event.currentTarget)) if (typeof value === "string" && value) next.set(key, value);
+      const errors = contributionFilterErrors(mode, next);
+      setFilterErrors(errors);
+      if (errors.period || errors.due) return;
       setFilters(next.toString());
       resetPage();
-    }} onReset={() => { setFilters(""); resetPage(); }}>
-      <label className="grid gap-1">Année<input className={input} name="year" type="number" min={1900} max={9998} /></label>
-      <label className="grid gap-1">Type de cotisation<select className={input} name="typeId"><option value="">Tous les types</option>
-        {(options?.types ?? []).map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label>
-      <label className="grid gap-1">Configuration<select className={input} name="configurationId"><option value="">Toutes les configurations</option>
-        {(options?.configurations ?? []).map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label>
+    }} onReset={() => {
+      setMode("year"); setFilterErrors({}); setTypeId(""); setConfigurationId(""); setFilters(""); resetPage();
+    }}>
+      <fieldset className="grid gap-2 sm:col-span-3">
+        <legend className="font-medium">Période de cotisation</legend>
+        <label className="grid max-w-xs gap-1">Mode de recherche
+          <select className={input} value={mode} onChange={event => {
+            setMode(event.target.value === "interval" ? "interval" : "year");
+            setFilterErrors(errors => errors.due ? { due: errors.due } : {});
+          }}>
+            <option value="year">Par année</option>
+            <option value="interval">Par intervalle</option>
+          </select>
+        </label>
+        {mode === "year" ? <label className="grid max-w-xs gap-1">Année
+          <input className={input} name="year" type="number" min={1900} max={9998} />
+        </label> : <>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="grid gap-1">Début de période à partir du
+              <input className={input} type="date" name="periodFrom" />
+            </label>
+            <label className="grid gap-1">Début de période avant le
+              <input className={input} type="date" name="periodToExclusive" aria-invalid={!!filterErrors.period}
+                aria-describedby={filterErrors.period ? errorId + "-period" : undefined} />
+            </label>
+          </div>
+          <p className="text-sm text-ikbs-muted">La date de départ est incluse. La date « avant le » est exclue.</p>
+        </>}
+        {filterErrors.period && <p id={errorId + "-period"} role="alert">{filterErrors.period}</p>}
+      </fieldset>
+      <label className="grid gap-1">Type de cotisation<select className={input} name="typeId" value={typeId} onChange={event => {
+          const next = event.target.value;
+          setTypeId(next);
+          if (next && !allConfigurations.some(item => item.id === configurationId && item.typeId === next)) setConfigurationId("");
+        }}><option value="">Tous les types</option>
+        {typeOptions.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label>
+      <label className="grid gap-1">Configuration<select className={input} name="configurationId" value={selectedConfiguration} onChange={event => setConfigurationId(event.target.value)}><option value="">Toutes les configurations</option>
+        {configurationOptions.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label>
       <label className="grid gap-1">Périodicité<select className={input} name="frequency"><option value="">Toutes les périodicités</option>
         {Object.entries(contributionFrequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className="grid gap-1">État<select className={input} name="businessState"><option value="">Tous les états</option><option value="ACTIVE">Actif</option></select></label>
-      {[
-        ["periodFrom", "Début de période à partir du"], ["periodToExclusive", "Début de période avant le"],
-        ["dueFrom", "Échéance à partir du"], ["dueToExclusive", "Échéance avant le"],
-      ].map(([name, label]) => <label key={name} className="grid gap-1">{label}<input className={input} type="date" name={name} /></label>)}
+      <fieldset className="grid gap-2 sm:col-span-3">
+        <legend className="font-medium">Échéance</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="grid gap-1">Échéance à partir du
+            <input className={input} type="date" name="dueFrom" />
+          </label>
+          <label className="grid gap-1">Échéance avant le
+            <input className={input} type="date" name="dueToExclusive" aria-invalid={!!filterErrors.due}
+              aria-describedby={filterErrors.due ? errorId + "-due" : undefined} />
+          </label>
+        </div>
+        <p className="text-sm text-ikbs-muted">La première date est incluse. La date « avant le » est exclue.</p>
+        {filterErrors.due && <p id={errorId + "-due"} role="alert">{filterErrors.due}</p>}
+      </fieldset>
+      {((canReadTypes && !types) || (canReadConfigurations && !configurations)) &&
+        <p role="status" className="sm:col-span-3">Chargement des référentiels de cotisation…</p>}
+      {((types && "failed" in types) || (configurations && "failed" in configurations)) &&
+        <div className="sm:col-span-3">
+          <p role="alert">{types && "failed" in types ? "Impossible de charger les types de cotisations. " : ""}
+            {configurations && "failed" in configurations ? "Impossible de charger les configurations de cotisation." : ""}</p>
+          <button className={button} type="button" onClick={() => retryCatalogues(value => value + 1)}>Recharger les référentiels</button>
+        </div>}
       <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
         <button className={button} type="submit">Appliquer les filtres</button>
         <button className={button} type="reset">Réinitialiser</button>
@@ -174,7 +294,7 @@ export default function IndividualContributions({ org, member, canReadCategory, 
       <p role="alert">{typeof currentSummary === "string" ? currentSummary : typeof currentPage === "string" ? currentPage : ""}</p>
       <button className={button} type="button" onClick={() => { resetPage(); setAttempt(value => value + 1); }}>Réessayer</button>
     </div>}
-    {(obligationsOnly || typeof currentSummary === "object") && typeof currentPage === "object" && (currentPage.items.length > 0 ? <>
+    {typeof currentSummary === "object" && typeof currentPage === "object" && (currentPage.items.length > 0 ? <>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead><tr>{["Cotisation", "Type", "Périodicité", "Période", "Montant initial", "Échéance", ...(view === "obligations" ? ["Réglé", "Reste à payer", "Statut financier"] : ["État"])].map(label =>
           <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>

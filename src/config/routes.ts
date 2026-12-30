@@ -32,6 +32,7 @@ export const organisationRoutes = {
 
   contributionGeneration: (code: string) => `/espace/${code}/cotisations/generation`,
   contributionConfigurations: (code: string) => `/espace/${code}/cotisations/configurations`,
+  payments: (code: string) => `/espace/${code}/cotisations/versements`,
   paymentMethods: (organizationCode: string) => `/espace/${organizationCode}/cotisations/moyens-de-paiement`,
   contributionTypes: (organizationCode: string) => `/espace/${organizationCode}/cotisations/types`,
   events: (

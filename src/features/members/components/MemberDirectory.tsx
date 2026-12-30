@@ -24,7 +24,7 @@ import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
 import DataTable from "@/components/ui/table/DataTable";
 import { organisationRoutes } from "@/config/routes";
 import { completeMemberAdmission, memberMutationError, getMember, listMembers, memberErrorMessage, type DirectoryMember, type MemberSort, type MemberDetail as MemberRecord } from "@/lib/api/members";
-import { canReadMemberDirectory, findWorkspace, memberCategoriesAssign, memberCategoriesRead, memberCategoryAssignmentsRead, organizationSettingsRead, rolesAssign } from "@/lib/auth/workspaces";
+import { canConfirmPayments, canOpenPayments, canReadMemberDirectory, findWorkspace, memberCategoriesAssign, memberCategoriesRead, memberCategoryAssignmentsRead, organizationSettingsRead, rolesAssign } from "@/lib/auth/workspaces";
 
 import MemberCategoryAssignmentPanel from "@/features/member-categories/MemberCategoryAssignmentPanel";
 
@@ -143,9 +143,11 @@ function MemberList({ organizationId, href, canWrite, canManageStatus, rolesHref
   </section>;
 }
 
-function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, canInitializeHistory, accountEmail, categoryAccess, settingsHref, proofDomains, canReadContributions }: {
+function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatus, canInvite, canRegularize, canChangePassword, canInitializeHistory, accountEmail, categoryAccess, settingsHref, proofDomains, canReadContributions, paymentHref, canConfirmPayment }: {
   proofDomains: ProofDomain[];
   canReadContributions: boolean;
+  paymentHref?: string;
+  canConfirmPayment: boolean;
   categoryAccess?: { canAssign: boolean; settingsHref?: string };
   settingsHref?: string;
   canInitializeHistory: boolean; accountEmail: string | null | undefined; canChangePassword: boolean; canRegularize: boolean; canInvite: boolean; organizationId: string; memberId: string; href: string; canWrite: boolean; canManageStatus: boolean;
@@ -197,6 +199,8 @@ function MemberDetail({ organizationId, memberId, href, canWrite, canManageStatu
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+          {!self && paymentHref && <Link className="rounded-lg border border-ikbs-border px-4 py-2 font-medium hover:bg-ikbs-primary/5"
+            href={paymentHref + "?membre=" + encodeURIComponent(result.id)}>{canConfirmPayment && result.status === "ACTIVE" ? "Effectuer un versement" : "Consulter les versements"}</Link>}
           {!self && personal && result.status !== "ARCHIVED" && <button type="button" className="rounded-lg border border-ikbs-border px-4 py-2 font-medium hover:bg-ikbs-primary/5"
             onClick={() => setEditing(true)}>Modifier</button>}
           {canManageStatus && <MemberStatusActions organizationId={organizationId} member={result}
@@ -300,9 +304,11 @@ export default function MemberDirectory({ code, memberId }: { code: string; memb
     if (workspace.permissions.includes("commissions.members.manage") && workspace.permissions.includes("commissions.read")) proofDomains.push("commission");
   }
   const canReadDirectory = canReadMemberDirectory(workspace.permissions);
+  const paymentHref = canReadDirectory && canOpenPayments(workspace.permissions) ? organisationRoutes.payments(workspace.code) : undefined;
+  const canConfirmPayment = canConfirmPayments(workspace.permissions, profile.operationalCapabilities);
   if (!memberId && !canReadDirectory) return <WorkspaceUnavailable kind="local" />;
   return memberId
-    ? <MemberDetail canReadContributions={memberId !== "me" && canReadDirectory && workspace.permissions.includes(individualContributionRead)} proofDomains={proofDomains} key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
+    ? <MemberDetail paymentHref={paymentHref} canConfirmPayment={canConfirmPayment} canReadContributions={memberId !== "me" && canReadDirectory && workspace.permissions.includes(individualContributionRead)} proofDomains={proofDomains} key={[key, memberId, canWrite, canManageStatus, canReadAssignments, canAssign, settingsHref].join(":")} organizationId={workspace.id} memberId={memberId} href={href} canWrite={canWrite} canManageStatus={canManageStatus}
       categoryAccess={canReadAssignments ? { canAssign, settingsHref } : undefined}
       settingsHref={settingsHref} canInitializeHistory={canManageStatus && workspace.permissions.includes("organization.settings.manage")} accountEmail={profile.user.accountEmail} canChangePassword={profile.session.passwordChangeAvailable === true} canRegularize={canWrite && workspace.permissions.includes("organization.settings.manage")} canInvite={memberId !== "me" && canWrite && workspace.permissions.includes(rolesAssign)} />
     : <MemberList key={key + ":" + canManageStatus} organizationId={workspace.id} href={href} canWrite={canWrite}

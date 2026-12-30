@@ -48,7 +48,7 @@ export default function OrganizationSidebar({
   const permissions = findWorkspace(profile, organizationCode)?.permissions ?? [];
   const menuItems = getOrganizationMenu(organizationCode).filter((item) =>
     item.key === "recipe-payment-preview"
-      ? canOpenPayments(permissions, process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1")
+      ? canOpenPayments(permissions)
       : hasWorkspacePermission(permissions, item.permissions));
 
   const activeHref = menuItems

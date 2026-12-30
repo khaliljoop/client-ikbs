@@ -220,3 +220,65 @@ F03-OPERATIONNEL-03 consolide OPERATIONNEL-02 sur ARCH-03. La recette humaine DE
 F03-OPERATIONNEL-05 ajoute le menu indépendant Génération des cotisations et la présélection depuis une configuration. Navigation, habilitations et états indisponibles vérifiés dans Chrome avec des DTO fictifs. La création de l’index pilote a reçu HTTP 403. La bascule Docker et le diagnostic métier DEV restent BLOCKED. [Livraison et matrice de réception](IKBS-F03-OPERATIONNEL-05.md)
 
 F03-OPERATIONNEL-06 reçoit en DEV le menu indépendant et la sélection de Natte bi. Le plan D-date reste bloqué par le tri descendant de l’index créé. Les occurrences DEV et le diagnostic métier restent à vérifier. [Preuves et actions opérateur](IKBS-F03-OPERATIONNEL-06.md)
+
+F03-OPERATIONNEL-07 confirme l’index ascendant READY et le plan D-date HTTP 200. Le diagnostic DEV attend les preuves de droits effectifs et de stabilité du créneau. [Rapport](IKBS-F03-OPERATIONNEL-07.md)
+
+F03-OPERATIONNEL-08 confirme les permissions Firestore au niveau projet et qualifie la compilation et 19 contrôles ciblés avec le verrou OP07. La preuve IAM sur la base et le créneau stable restent nécessaires au premier diagnostic réel. [Rapport et preuves](IKBS-F03-OPERATIONNEL-08.md)
+
+F03-OPERATIONNEL-10 livre le candidat de préflight fonctionnel borné et reproduit FX23 dans deux passages sur trois. Le premier diagnostic réel attend la preuve de stabilité des producteurs et la confirmation du créneau. [Résultats et patch](IKBS-F03-OPERATIONNEL-10.md)
+
+F03-OPERATIONNEL-11 intègre le préflight fonctionnel et qualifie son parcours CLI sur Emulator. Le candidat d’inspection Fastify et Next.js reste en attente d’un agrégat réel. FX23 et B02 conservent leurs réserves. [Rapport et preuves](IKBS-F03-OPERATIONNEL-11.md)
+
+F03-OPERATIONNEL-12 qualifie le candidat d’inspection sur fixtures en Chrome clair et sombre, et documente les preuves opérateur de préflight. Le diagnostic métier attend la confirmation du créneau. FX23 et B02 restent ouverts. [Rapport et preuves](IKBS-F03-OPERATIONNEL-12.md)
+
+F03-REPRISE-METIER-01 ajoute l’historique des versements confirmés et les totaux attendus, versés et restants dans la recette isolée. Validation HTTP mémoire et Firestore Emulator. Les verrous financiers réels restent en vigueur. [Livraison et preuves](IKBS-F03-REPRISE-METIER-01.md)
+
+### F03-REPRISE-METIER-02
+
+Qualification isolée de la chaîne génération STANDARD, initialisation séparée Option B, deux confirmations en espèces et relecture du registre et de l’historique. Sept tests Emulator et trois tests mémoire réussis. Chrome intégré reste NOT_VERIFIED. Génération et encaissement réels NO-GO. Voir [le rapport RM02](IKBS-F03-REPRISE-METIER-02.md).
+
+### F03-REPRISE-METIER-03
+
+La recette Chrome intégrée Next.js, Fastify et Firestore Emulator passe les douze contrôles G14. Une obligation de 2 500 XOF est soldée par deux versements synthétiques de 1 800 et 700 XOF. La relecture indépendante confirme une projection et deux affectations. RM04 attend la réception humaine. Génération et encaissement réels NO-GO. Voir [le rapport RM03](IKBS-F03-REPRISE-METIER-03.md).
+
+### F03-REPRISE-METIER-04
+
+Recette isolée multi-membres et multi-obligations, affectations automatique et manuelle, rollback, concurrence et pagination réelle. Chrome RM04 15/15, Chrome RM03 12/12. Aucun accès DEV ou PROD. Génération et encaissement réels NO-GO. Voir [le rapport RM04](IKBS-F03-REPRISE-METIER-04.md).
+
+### Point de reprise confirmé · F03-REPRISE-METIER-05A
+
+OPERATIONNEL-13A est reçu. 13B-PREFLIGHT est PASS, 13B-REAL a obtenu HTTP 404 WITNESS_NOT_FOUND et 13C est PASS en copie isolée. 13D-PREFLIGHT reste BLOCKED sur l’échéance absolue du commit. OPERATIONNEL-12 reste BLOCKED. RM01 à RM04 sont reçus dans leur périmètre qualifié.
+
+RM05A livre le candidat intégrable au client pour le menu Versements, l’action de la fiche membre, la recherche, les affectations et l’historique paginé. Chrome 15/15 sur Emulator. Sources actives intactes. Génération et encaissement réels NO-GO. RM05-B attend réception. [Rapport RM05A](IKBS-F03-REPRISE-METIER-05A.md)
+
+### F03-REPRISE-METIER-05 · Point de réception
+
+RM05-A est reçu et son patch frontend est intégré localement. Le profil financier fermé a été qualifié sur backend local. RM05-B est qualifié en copie isolée sur Firestore Emulator, avec 15 contrôles Chrome, stockage durable séparé, rollback et reprise après perte de réponse HTTP. Les verrous financiers restent actifs et RM06 attend réception. [Intégration frontend](IKBS-F03-REPRISE-METIER-05A-INTEGRATION.md) · [Persistance durable](IKBS-F03-REPRISE-METIER-05B.md)
+
+### F03-REPRISE-METIER-05A-FIX
+
+Le droit de lecture des obligations ouvre désormais Versements dans le client actif. Chrome valide le menu et le lien de consultation avec les capacités financières fermées. FIX-G12 attend la vérification du propriétaire. RM05-B est reçu sur Emulator et RM06 reste en attente. [Rapport du correctif](IKBS-F03-REPRISE-METIER-05A-FIX.md)
+
+### Réception FIX-G12 et F03-REPRISE-METIER-05A-FIX-02
+
+Le propriétaire a confirmé le menu Versements dans le client actif. FIX-G12 est PASS. FIX-02 dissocie les catalogues de types et configurations du registre individuel. La réception humaine des deux listes et l’état réel du registre d’Abib Diop restent NOT_VERIFIED. [Rapport FIX-02](IKBS-F03-REPRISE-METIER-05A-FIX-02.md)
+
+### F03-REPRISE-METIER-05A-FIX-03
+
+FIX-02 G12 est reçu PASS. OBS34 et OBS35 sont clôturées pour les référentiels visibles. OBS37 est corrigée dans le client actif par deux modes de période et une validation locale des bornes. OBS36 reste NOT_VERIFIED pour Abib Diop. OBS38 reste fermée sur le profil opérationnel. Aucun accès distant. [Rapport FIX-03](IKBS-F03-REPRISE-METIER-05A-FIX-03.md)
+
+### F03-REPRISE-METIER-06A et OPERATIONNEL-13D-R1
+
+Le candidat calendrier est PASS en recette Chrome et Emulator, huit occurrences de décembre 2026 à juillet 2027 sans droits de génération. Le `dist` monté par le conteneur actif ne contient pas la route. Les patches et la bascule attendent réception. 13D-R1 reste BLOCKED faute de garantie serveur sur l’échéance du commit. OPERATIONNEL-12 reste BLOCKED, RM06-B attend son mandat, génération et encaissement réels NO-GO. [RM06-A](IKBS-F03-REPRISE-METIER-06A.md) · [13D-R1](IKBS-OPERATIONNEL-13D-R1.md)
+
+### Déblocage opérationnel des obligations individuelles
+
+RM06-A est reçu sur le périmètre isolé et intégré au client actif. Le backend candidat est compilé et le calendrier protégé a été vérifié en injection Fastify. La bascule reste soumise à la revue du dist et au GO propriétaire. 13D-R2 passe ses 12 tests isolés. Son admission DEV reste BLOCKED. OP12-R1 est préparé et le résultat réel d’Abib Diop demeure NOT_VERIFIED. Les verrous financiers restent fermés. [Intégration RM06-A](IKBS-F03-REPRISE-METIER-06A-INTEGRATION.md) · [13D-R2](IKBS-OPERATIONNEL-13D-R2.md) · [OP12-R1](IKBS-OPERATIONNEL-12-R1-PROTOCOLE.md)
+
+### RM06-A-FINALISATION
+
+Réception visuelle du véritable client acquise dans AALD. Calendrier DEV BLOCKED sur le conteneur en service. Revue des 47 écarts du candidat complet et qualification d’un dist minimal de trois fichiers, READY_FOR_SWITCH sous GO explicite. Recette authentifiée en attente après bascule. OPERATIONNEL-12 et OPERATIONNEL-13D restent BLOCKED, RM06-B en attente. [Rapport](IKBS-F03-REPRISE-METIER-06A-FINALISATION.md)
+
+### RM06-A-SWITCH
+
+Bascule Docker du dist minimal PASS. Les 197 empreintes servies concordent. Santé 200, calendrier anonyme 401 et profil financier fermé préservé. La recette authentifiée des deux intervalles et la réception visuelle post-bascule sont en attente du propriétaire. OPERATIONNEL-12 et OPERATIONNEL-13D restent BLOCKED, RM06-B en attente. [Rapport](IKBS-F03-REPRISE-METIER-06A-SWITCH.md)

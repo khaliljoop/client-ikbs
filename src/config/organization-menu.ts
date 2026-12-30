@@ -24,8 +24,8 @@ export function getOrganizationMenu(organizationCode: string) {
     { key: "contribution-generation", label: "Génération des cotisations", href: organisationRoutes.contributionGeneration(organizationCode),
       icon: CalendarCheck, permissions: [contributionConfigurationsRead], section: "Cotisations" },
     {
-      key: "recipe-payment-preview", label: process.env.NEXT_PUBLIC_IKBS_UNIFIED_RECIPE === "1" ? "Aperçu de versement fictif" : "Versements",
-      href: organisationRoutes.dashboard(organizationCode) + "/cotisations/apercu-versement",
+      key: "recipe-payment-preview", label: "Versements",
+      href: organisationRoutes.payments(organizationCode),
       icon: HandCoins, permissions: ["contributions.payments.preview"], section: "Cotisations",
     },
     { key: "roles", label: "Rôles et habilitations", href: organisationRoutes.roles(organizationCode),

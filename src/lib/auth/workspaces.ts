@@ -8,6 +8,7 @@ export const memberCategoriesManage = "members.categories.manage";
 export const memberCategoriesAssign = "members.categories.assign";
 export const memberCategoryAssignmentsRead = "members.categories.assignments.read";
 
+export const individualContributionRead = "contributions.obligations.read";
 export const contributionConfigurationsRead = "contributions.configurations.read";
 export const contributionConfigurationsManage = "contributions.configurations.manage";
 export const paymentMethodsRead = "contributions.payment-methods.read";
@@ -73,9 +74,15 @@ export function canReadMemberDirectory(permissions: readonly string[]) {
 export function canOpenPayments(permissions: readonly string[], synthetic = false) {
   const preview = permissions.includes("contributions.payments.preview");
   if (synthetic) return preview;
-  return permissions.includes("contributions.payments.read") || (preview && permissions.includes("members.read"));
+  return hasWorkspacePermission(permissions, [individualContributionRead, "contributions.payments.read"]) ||
+    (preview && permissions.includes("members.read"));
 }
 
 export function canPreparePayments(permissions: readonly string[]) {
   return permissions.includes("members.read") && permissions.includes("contributions.payments.preview");
+}
+
+export function canConfirmPayments(permissions: readonly string[], capabilities: SessionProfile["operationalCapabilities"]) {
+  return capabilities?.paymentPreview === true && capabilities.paymentConfirmation === true &&
+    capabilities.readOnly === false && canPreparePayments(permissions) && permissions.includes("contributions.payments.create");
 }

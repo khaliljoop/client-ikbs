@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import DataTable from "@/components/ui/table/DataTable";
 import { ApiError, apiClient } from "@/lib/api/client";
-import type { CalendarOccurrence } from "@/types/contribution-configurations";
+import type { PublishedOccurrence } from "@/types/contribution-configurations";
+import { listPublishedOccurrences } from "@/lib/api/contribution-configurations";
+import { contributionFrequencies } from "@/lib/api/individual-contributions";
 import { fieldClass } from "./presentation";
 
-type Occurrence = CalendarOccurrence & { windowId: string; publicationMode: "NORMAL" | "HISTORICAL" | null };
+type Occurrence = PublishedOccurrence;
 type Summary = { evaluated: number; existing: number; potential: number; ineligible: number;
   indeterminate: number; totals: Record<string, number> };
 type Inspection = { summary: Summary; anomalies: { memberId: string; reason: string }[]; canExecute: boolean };
@@ -142,8 +144,8 @@ function Selection({ base, configuration, occurrence, canInspect, canExecute }: 
   </section>;
 }
 
-export default function GenerationWorkspace({ org, configuration, startDate, year, canInspect, canExecute }: {
-  org: string; configuration: string; startDate: string | null; year?: number; canInspect: boolean; canExecute: boolean;
+export default function GenerationWorkspace({ org, configuration, year, canInspect, canExecute }: {
+  org: string; configuration: string; year: number; canInspect: boolean; canExecute: boolean;
 }) {
   const [items, setItems] = useState<Occurrence[]>();
   const [selected, setSelected] = useState<Occurrence>();
@@ -152,46 +154,63 @@ export default function GenerationWorkspace({ org, configuration, startDate, yea
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   const organization = "/organizations/" + encodeURIComponent(org);
-  const firstDay = year ? String(year) + "-01-01" : undefined;
-  const lastDay = year ? String(year) + "-12-31" : undefined;
-  const initial = startDate && (!firstDay || startDate.startsWith(String(year) + "-")) ? startDate : firstDay ?? "";
+  const firstDay = String(year) + "-01-01";
+  const lastDay = String(year) + "-12-31";
 
 
   return <section className="space-y-4 rounded-xl border border-ikbs-border bg-ikbs-card p-4">
-    <h2 className="text-lg font-semibold">Génération des cotisations</h2>
+    <h2 className="text-lg font-semibold">Calendrier des occurrences publiées</h2>
+    <p>État de génération non vérifié par le calendrier.</p>
+    {!canInspect && <p>L’inspection de génération est indisponible pour ce profil.</p>}
+    {!canExecute && <p>La génération n’est pas autorisée pour ce profil.</p>}
     <form className="flex flex-wrap items-end gap-3" onSubmit={async event => {
       event.preventDefault();
       if (request.current) return;
       const fields = new FormData(event.currentTarget);
-      const query = new URLSearchParams({ from: String(fields.get("from")), to: String(fields.get("to")) });
+      const from = String(fields.get("from") ?? "");
+      const to = String(fields.get("to") ?? "");
+      const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+      if (!Number.isFinite(days) || days < 0 || days > 365) {
+        setSelected(undefined); setItems(undefined);
+        setError("Choisissez une période dont la fin suit le début, sur au plus 366 jours inclus.");
+        return;
+      }
       const controller = new AbortController();
       request.current = controller;
       setLoading(true); setSelected(undefined); setItems(undefined); setError("");
       try {
-        const data = await apiClient<{ items: Occurrence[] }>(organization + "/contribution-configurations/" +
-          encodeURIComponent(configuration) + "/published-occurrences?" + query, { signal: controller.signal });
+        const data = await listPublishedOccurrences(org, configuration, from, to, controller.signal);
         if (!controller.signal.aborted) setItems(data.items);
       } catch (failure) {
-        if (!controller.signal.aborted) setError(errorMessage(failure));
+        if (!controller.signal.aborted) {
+          setError(failure instanceof ApiError && [404, 503].includes(failure.status)
+            ? "Le calendrier des occurrences publiées est indisponible sur ce backend."
+            : failure instanceof ApiError ? errorMessage(failure) : "Impossible de charger le calendrier. Réessayez.");
+        }
       } finally {
         request.current = null;
         if (!controller.signal.aborted) setLoading(false);
       }
     }}>
-      <label className="grid gap-1">Début de recherche<input className={fieldClass} type="date" name="from" min={firstDay} max={lastDay} required defaultValue={initial} /></label>
-      <label className="grid gap-1">Fin de recherche<input className={fieldClass} type="date" name="to" min={firstDay} max={lastDay} required defaultValue={initial} /></label>
+      <label className="grid gap-1">Début de recherche<input className={fieldClass} type="date" name="from" required defaultValue={firstDay} /></label>
+      <label className="grid gap-1">Fin de recherche<input className={fieldClass} type="date" name="to" required defaultValue={lastDay} /></label>
+      <p className="w-full text-sm text-ikbs-muted">Dates de recherche incluses. L’intervalle peut couvrir deux années.</p>
       <Button type="submit" variant="outline" disabled={loading}>Afficher les occurrences publiées</Button>
     </form>
     {loading && <p role="status">Chargement des occurrences…</p>}
     {error && <p role="alert">{error}</p>}
     {items && <DataTable<Occurrence> data={items} rowKey={r => r.windowId + ":" + r.occurrenceKey} emptyMessage="Aucune occurrence publiée."
       columns={[
-        { key: "occurrenceKey", label: "Occurrence" },
+        { key: "occurrenceKey", label: "Occurrence publiée" },
+        { key: "nominalEndDateExclusive", label: "Année", render: (_, row) => row.nominalStartDate.slice(0, 4) },
+        { key: "frequency", label: "Périodicité", render: (_, row) => row.frequency ? contributionFrequencies[row.frequency] : "Non renseignée" },
+        { key: "revisionNumber", label: "Révision", render: (_, row) => row.revisionNumber ?? "Non renseignée" },
+        { key: "required", label: "Nature", render: (_, row) => row.required === undefined ? "Non renseignée" : row.required ? "Obligatoire" : "Facultative" },
         { key: "nominalStartDate", label: "Période nominale (fin exclue)", render: (_, r) => r.nominalStartDate + " → " + r.nominalEndDateExclusive },
         { key: "effectiveStartDate", label: "Période effective (fin exclue)", render: (_, r) => r.effectiveStartDate + " → " + r.effectiveEndDateExclusive },
         { key: "dueDate", label: "Échéance" },
-        { key: "windowId", label: "Sélection", render: (_, r) => items.filter(item => item.occurrenceKey === r.occurrenceKey).length > 1
-          ? "Plusieurs fenêtres pour cette occurrence" : <Button type="button" variant="outline" onClick={() => setSelected(r)}>Sélectionner {r.occurrenceKey}</Button> },
+        ...(canInspect ? [{ key: "windowId" as const, label: "Sélection", render: (_: unknown, r: Occurrence) => items.filter(item => item.occurrenceKey === r.occurrenceKey).length > 1
+          ? "Plusieurs fenêtres pour cette occurrence" : <Button type="button" variant="outline" onClick={() => setSelected(r)}>Sélectionner {r.occurrenceKey}</Button> }] : []),
       ]} />}
     {selected && <Selection key={selected.windowId + ":" + selected.occurrenceKey} base={organization + "/contributions/generation"}
       occurrence={selected} configuration={configuration} canInspect={canInspect} canExecute={canExecute} />}

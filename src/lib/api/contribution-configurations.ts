@@ -1,6 +1,6 @@
 import type {
   CalendarPage, Configuration, ConfigurationPage, ConfigurationQuery, ConfigurationValidation, DraftRules,
-  ApplicationWindow, PublicationHistory, PublicationResult, PublishedRevision, Reconciliation, Targeting, TargetingPreview,
+  ApplicationWindow, PublishedOccurrence, PublicationHistory, PublicationResult, PublishedRevision, Reconciliation, Targeting, TargetingPreview,
 
 } from "../../types/contribution-configurations";
 import { apiClient } from "./client";
@@ -69,4 +69,9 @@ export function archivePublishedConfiguration(org: string, record: Configuration
 }
 export function reconcileConfiguration(org: string, id: string, signal: AbortSignal) {
   return apiClient<Reconciliation>(base(org, id) + "/reconciliation", { method: "POST", signal });
+}
+
+export function listPublishedOccurrences(org: string, id: string, from: string, to: string, signal: AbortSignal) {
+  return apiClient<{ items: PublishedOccurrence[] }>(base(org, id) + "/published-occurrences?" +
+    new URLSearchParams({ from, to }), { signal });
 }

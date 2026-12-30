@@ -1,6 +1,6 @@
 import { ApiError, apiClient } from "./client";
 
-export const individualContributionRead = "contributions.obligations.read";
+export { individualContributionRead } from "../auth/workspaces";
 export const contributionFrequencies = {
   DAILY: "Journalière", WEEKLY: "Hebdomadaire", MONTHLY: "Mensuelle", QUARTERLY: "Trimestrielle",
   SEMI_ANNUAL: "Semestrielle", ANNUAL: "Annuelle", ONE_TIME: "Ponctuelle",
@@ -42,7 +42,29 @@ export function registryError(error: unknown) {
     if (error.status === 401) return "Votre session a expiré. Reconnectez-vous pour consulter les cotisations.";
     if (error.status === 403 || error.status === 404) return "Vous ne pouvez pas consulter ces cotisations.";
     if (error.status === 422) return "Le registre dépasse la limite de synthèse. Précisez une année ou une période.";
-    if (error.status === 400) return "Les filtres ou la page ne sont plus valides. Vérifiez les bornes et revenez à la première page.";
+    if (error.code === "INVALID_CONTRIBUTION_CURSOR") return "La page n’est plus valide. Réessayez pour revenir à la première page.";
+    if (error.status === 400) return "Les filtres ont été refusés. Vérifiez les valeurs saisies.";
   }
   return "Impossible de lire le registre des cotisations pour le moment.";
+}
+
+export type ContributionFilterMode = "year" | "interval";
+export type ContributionFilterErrors = { period?: string; due?: string };
+
+export function contributionFilterErrors(mode: ContributionFilterMode, query: URLSearchParams): ContributionFilterErrors {
+  const year = query.get("year");
+  const periodFrom = query.get("periodFrom");
+  const periodTo = query.get("periodToExclusive");
+  const dueFrom = query.get("dueFrom");
+  const dueTo = query.get("dueToExclusive");
+  const period = (year && (mode === "interval" || periodFrom || periodTo)) ||
+    (mode === "year" && (periodFrom || periodTo))
+    ? "Choisissez une année ou un intervalle de début de période."
+    : periodFrom && periodTo && periodTo <= periodFrom
+      ? "La fin exclue doit être postérieure au début de période."
+      : undefined;
+  const due = dueFrom && dueTo && dueTo <= dueFrom
+    ? "La fin exclue doit être postérieure à la première date d’échéance."
+    : undefined;
+  return { ...(period && { period }), ...(due && { due }) };
 }

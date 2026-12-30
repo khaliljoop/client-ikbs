@@ -65,6 +65,13 @@ export interface CalendarOccurrence {
   dueDate: string;
   clamps: string[];
 }
+export interface PublishedOccurrence extends CalendarOccurrence {
+  windowId: string;
+  publicationMode: "NORMAL" | "HISTORICAL" | null;
+  revisionNumber?: number;
+  frequency?: Frequency;
+  required?: boolean;
+}
 export interface CalendarPage {
   items: CalendarOccurrence[];
   nextContinuation: string | null;

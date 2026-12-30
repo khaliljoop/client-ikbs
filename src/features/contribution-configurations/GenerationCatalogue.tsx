@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import Button from "@/components/ui/Button";
 import { useSession } from "@/components/auth/SessionProvider";
 import { WorkspaceUnavailable } from "@/components/auth/WorkspaceAccess";
-import { listConfigurations, readApplicationWindows, readConfiguration } from "@/lib/api/contribution-configurations";
+import { listConfigurations, readConfiguration } from "@/lib/api/contribution-configurations";
 import { contributionConfigurationsRead, contributionTypesRead, findWorkspace } from "@/lib/auth/workspaces";
 import GenerationWorkspace from "./GenerationWorkspace";
 import { fieldClass } from "./presentation";
@@ -14,19 +14,15 @@ import ReferencePicker, { referenceLabel, type Reference } from "./ReferencePick
 function SelectedConfiguration({ org, id, year, canInspect, canExecute }: {
   org: string; id: string; year: number; canInspect: boolean; canExecute: boolean;
 }) {
-  const read = useCallback(async (signal: AbortSignal) => {
-    const [configuration, windows] = await Promise.all([readConfiguration(org, id, signal), readApplicationWindows(org, id, signal)]);
-    return { configuration, windows };
-  }, [org, id]);
+  const read = useCallback((signal: AbortSignal) => readConfiguration(org, id, signal), [org, id]);
   const { current, refresh } = usePrivateRead(read);
-  if (!current) return <p role="status">Vérification de la publication…</p>;
+  if (!current) return <p role="status">Chargement de la configuration…</p>;
   if (current.error) return <ReadError message={current.error} retry={refresh} />;
-  if (!current.data?.windows.items.length) return <p role="status">Aucune publication pour cette configuration.</p>;
-  const { configuration, windows } = current.data;
-  const startDate = windows.items.find(window => !window.cancelled && window.startDate.startsWith(String(year) + "-"))?.startDate ?? null;
+  const configuration = current.data;
+  if (!configuration) return null;
   return <>
     <h2 className="font-semibold">{configuration.name} · {configuration.code}</h2>
-    <GenerationWorkspace key={id + ":" + year} org={org} configuration={id} startDate={startDate} year={year}
+    <GenerationWorkspace key={id + ":" + year} org={org} configuration={id} year={year}
       canInspect={canInspect} canExecute={canExecute} />
   </>;
 }
@@ -63,7 +59,7 @@ function Catalogue({ org, initial, canReadTypes, canInspect, canExecute, readOnl
         <input className={fieldClass} type="number" min={1900} max={9998} value={year || ""}
           onChange={event => setYear(event.target.valueAsNumber)} />
       </label>
-      <p>Mode STANDARD</p>
+      {canInspect && <p>Mode STANDARD</p>}
     </div>
     {picking && <ReferencePicker org={org} kind="type" activeOnly={false} onSelect={selection => {
       setType(selection); setId(""); setPage(1); setPicking(false);
@@ -89,9 +85,10 @@ export default function GenerationCatalogue({ code, initial }: { code: string; i
   const { profile } = useSession();
   const workspace = findWorkspace(profile, code);
   if (!workspace?.permissions.includes(contributionConfigurationsRead)) return <WorkspaceUnavailable kind="local" />;
+  const readOnly = profile.operationalCapabilities?.readOnly === true;
   return <Catalogue key={[profile.user.id, profile.session.expiresAt, workspace.id, initial].join(":")}
-    org={workspace.id} initial={initial} readOnly={profile.operationalCapabilities?.readOnly === true}
+    org={workspace.id} initial={initial} readOnly={readOnly}
     canReadTypes={workspace.permissions.includes(contributionTypesRead)}
-    canInspect={workspace.permissions.includes("contributions.generation.preview")}
+    canInspect={!readOnly && workspace.permissions.includes("contributions.generation.preview")}
     canExecute={workspace.permissions.includes("contributions.generation.execute")} />;
 }

@@ -7,15 +7,20 @@ import { findWorkspace } from "@/lib/auth/workspaces";
 import { apiClient } from "@/lib/api/client";
 import PaymentPreviewDemo, { type RecipePreview } from "@/app/demo/versements/payment-preview-demo";
 
+import PaymentHistoryPanel from "@/features/contribution-payments/PaymentHistoryPanel";
+
 type Scenario = { id: string; name: string; scenario?: string };
 
-function MemberPreview({ base, memberId, canConfirm, onSubmissionLock }: {
-  base: string; memberId: string; canConfirm: boolean; onSubmissionLock: (locked: boolean) => void;
+function MemberPreview({ base, memberId, canConfirm, canReadHistory, onSubmissionLock }: {
+  base: string; memberId: string; canConfirm: boolean; canReadHistory: boolean; onSubmissionLock: (locked: boolean) => void;
 }) {
   const [data, setData] = useState<RecipePreview>();
   const [error, setError] = useState("");
-  const endpoint = base + "/members/" + encodeURIComponent(memberId) + "/contributions/payments/preview";
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const historyEndpoint = base + "/members/" + encodeURIComponent(memberId) + "/contributions/payments";
+  const endpoint = historyEndpoint + "/preview";
   async function reload(signal?: AbortSignal) {
+    setHistoryRevision(value => value + 1);
     const current = await apiClient<Omit<RecipePreview, "endpoint">>(endpoint, { signal });
     if (!signal?.aborted) setData({ ...current, endpoint });
   }
@@ -27,12 +32,15 @@ function MemberPreview({ base, memberId, canConfirm, onSubmissionLock }: {
     );
     return () => controller.abort();
   }, [endpoint]);
-  if (data) return <PaymentPreviewDemo recipe={data} canConfirm={canConfirm} reload={reload} onSubmissionLock={onSubmissionLock} />;
+  if (data) return <>
+    <PaymentPreviewDemo recipe={data} canConfirm={canConfirm} reload={reload} onSubmissionLock={onSubmissionLock} />
+    {canReadHistory && <PaymentHistoryPanel key={historyRevision} endpoint={historyEndpoint} recipe />}
+  </>;
   if (error) return <p role="alert">{error}</p>;
   return <p role="status">Chargement du membre et des obligations fictives…</p>;
 }
 
-function Preview({ organizationId, canConfirm }: { organizationId: string; canConfirm: boolean }) {
+function Preview({ organizationId, canConfirm, canReadHistory }: { organizationId: string; canConfirm: boolean; canReadHistory: boolean }) {
   const [members, setMembers] = useState<Scenario[]>();
   const [selected, setSelected] = useState<string>();
   const [locked, setLocked] = useState(false);
@@ -55,7 +63,7 @@ function Preview({ organizationId, canConfirm }: { organizationId: string; canCo
         {members.map(item => <option key={item.id} value={item.id}>{item.name}{item.scenario && " · " + item.scenario}</option>)}
       </select>
     </label>
-    <MemberPreview key={id} base={base} memberId={id} canConfirm={canConfirm} onSubmissionLock={setLocked} />
+    <MemberPreview key={id} base={base} memberId={id} canConfirm={canConfirm} canReadHistory={canReadHistory} onSubmissionLock={setLocked} />
   </>;
 }
 
@@ -64,5 +72,6 @@ export default function RecipePaymentWorkspace({ code }: { code: string }) {
   const workspace = findWorkspace(profile, code);
   if (!workspace?.permissions.includes("contributions.payments.preview")) return <WorkspaceUnavailable kind="local" />;
   const canConfirm = workspace.permissions.includes("contributions.payments.create");
-  return <Preview key={profile.user.id + ":" + workspace.id + ":" + canConfirm} organizationId={workspace.id} canConfirm={canConfirm} />;
+  const canReadHistory = workspace.permissions.includes("contributions.payments.read");
+  return <Preview key={profile.user.id + ":" + workspace.id + ":" + canConfirm + ":" + canReadHistory} organizationId={workspace.id} canConfirm={canConfirm} canReadHistory={canReadHistory} />;
 }
